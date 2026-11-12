@@ -1,0 +1,33 @@
+# ===== Dữ liệu =====
+# Dataset tải về bằng download_data.py (rất nặng, không đưa lên git)
+data/
+
+# ===== Môi trường Python =====
+.venv/
+venv/
+env/
+.env
+
+# ===== File sinh ra khi chạy Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ===== Kết quả huấn luyện =====
+checkpoints/
+outputs/
+runs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# ===== Editor / hệ điều hành =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
