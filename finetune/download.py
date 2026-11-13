@@ -1,5 +1,5 @@
 """
-download_data.py - Tải dataset cho hệ thống sinh mô tả ảnh (image captioning)
+finetune/download.py - Tải dataset cho hệ thống sinh mô tả ảnh (image captioning)
 
 Các bộ được chọn (từ dễ -> khó):
   flickr8k  : ~8k ảnh, 5 caption EN/ảnh            -> dựng pipeline, baseline
@@ -17,9 +17,9 @@ Cài đặt:
   pip install -U datasets huggingface_hub pillow gdown requests tqdm
 
 Ví dụ:
-  python download_data.py                               # flickr8k + uitviic (nhẹ)
-  python download_data.py --datasets flickr8k flickr30k
-  python download_data.py --datasets coco               # ~19GB ảnh COCO 2014
+  python -m finetune.download                               # flickr8k + uitviic (nhẹ)
+  python -m finetune.download --datasets flickr8k flickr30k
+  python -m finetune.download --datasets coco               # ~19GB ảnh COCO 2014
 """
 
 import argparse

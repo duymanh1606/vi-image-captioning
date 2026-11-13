@@ -1,1 +1,15 @@
-# download_data.py chỉ dùng thư viện chuẩn của Python, chưa cần thư viện ngoài.
+# Dữ liệu
+requests
+gdown
+tqdm
+pillow
+pyyaml
+pyvi
+pandas
+matplotlib
+
+# Fine-tune (cài unsloth sẽ kéo theo torch, transformers, trl, peft, bitsandbytes)
+unsloth
+
+# Đánh giá
+pycocoevalcap
