@@ -3,7 +3,6 @@ requests
 gdown
 tqdm
 pillow
-pyyaml
 pyvi
 pandas
 matplotlib
