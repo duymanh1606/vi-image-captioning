@@ -1,0 +1,16 @@
+# Local: chuẩn bị dữ liệu, EDA, inference
+# Dữ liệu + EDA
+requests
+gdown
+tqdm
+pillow
+pyvi
+pandas
+matplotlib
+
+# Inference (cài torch bản CUDA theo hướng dẫn ở pytorch.org trước)
+torch
+transformers>=4.46
+peft
+accelerate
+bitsandbytes     # 4-bit, cần GPU NVIDIA
