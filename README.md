@@ -1,6 +1,6 @@
 # vi-image-captioning
 
-Fine-tune mô hình thị giác-ngôn ngữ (VLM, mặc định Qwen2-VL-2B + LoRA) để sinh mô tả ảnh tiếng Việt trên UIT-ViIC.
+Fine-tune mô hình thị giác-ngôn ngữ (VLM, mặc định Qwen2-VL-2B + LoRA) để sinh mô tả ảnh tiếng Việt trên UIT-ViIC + KTVIC.
 Train trên Kaggle, chạy inference ở local.
 
 ## Cấu trúc
@@ -8,7 +8,7 @@ Train trên Kaggle, chạy inference ở local.
 ```
 notebooks/
   01_eda.ipynb            # local: khám phá dữ liệu
-  02_prepare_data.ipynb   # local, chạy 1 lần: tải + tiền xử lý -> data/uitviic_clean(.zip)
+  02_prepare_data.ipynb   # local, chạy 1 lần: tải UIT-ViIC + KTVIC, gộp, tiền xử lý -> data/merged_clean(.zip)
   03_train.ipynb          # Kaggle: train, lưu adapter -> final.zip
 inference/
   caption.py              # local: model gốc + adapter -> caption
@@ -21,7 +21,7 @@ requirements-train.txt    # Kaggle
 ## Quy trình
 
 1. **Local**: `pip install -r requirements-infer.txt`, rồi chạy `notebooks/02_prepare_data.ipynb`.
-   Upload `data/uitviic_clean.zip` lên Kaggle thành Dataset (Private).
+   Upload `data/merged_clean.zip` lên Kaggle thành Dataset (Private).
 2. **Kaggle**: tạo notebook từ `notebooks/03_train.ipynb`, bật GPU + Internet, Add Input dataset trên.
    Train xong: **Save Version → Save & Run All**, rồi tải `final.zip` ở tab Output.
 3. **Local**: giải nén vào `checkpoints/` và chạy:
