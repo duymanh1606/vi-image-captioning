@@ -1,6 +1,6 @@
-# Kaggle / máy train (Kaggle đã có sẵn torch)
-unsloth          # kéo theo transformers, trl, peft, bitsandbytes
-pycocoevalcap    # BLEU / ROUGE-L / CIDEr
-pyvi             # tách từ khi chấm điểm theo từ
-pandas
-matplotlib
+# Máy train (Colab/Kaggle đã có sẵn torch + torchvision; máy khác cài torch bản CUDA theo pytorch.org trước)
+torch
+torchvision
+transformers>=4.46   # CLIP ViT encoder
+pycocoevalcap        # BLEU / CIDEr
+pillow

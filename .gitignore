@@ -1,6 +1,7 @@
 # ===== Dữ liệu =====
 # Dataset (rất nặng, không đưa lên git)
 data/
+*.zip
 
 
 # ===== Môi trường Python =====

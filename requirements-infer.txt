@@ -1,5 +1,6 @@
-# Local: chuẩn bị dữ liệu, EDA, inference
-# Dữ liệu + EDA
+# Local: chuẩn bị dữ liệu, EDA, inference (cài torch bản CUDA theo pytorch.org trước)
+
+# Dữ liệu + EDA (notebooks 01, 02)
 requests
 gdown
 tqdm
@@ -8,9 +9,8 @@ pyvi
 pandas
 matplotlib
 
-# Inference (cài torch bản CUDA theo hướng dẫn ở pytorch.org trước)
+# Inference + chấm điểm
 torch
+torchvision
 transformers>=4.46
-peft
-accelerate
-bitsandbytes     # 4-bit, cần GPU NVIDIA
+pycocoevalcap
