@@ -33,17 +33,17 @@ Repo trên máy **không có thư mục `data/`**. Thư mục này nằm trong `
 | :-- | :-- | :-- |
 | `model/tokenizer.py` | `Vocab`: tách âm tiết, chữ thường, `min_freq=3`, token `<pad>=0 <bos>=1 <eos>=2 <unk>=3` | **Có.** Đây là tokenizer chung (MR-02) |
 | `model/embedding.py` | `CaptionEmbedding`: token + vị trí, `max_len=32` | **Có.** Decoder dùng lại |
-| `evaluation/bleu.py` | File rỗng (T06 của A chưa làm) | Tạm dùng phần chấm trong script train |
-| `inference/caption.py`, `README.md` | Hướng dẫn fine-tune **Qwen2-VL + LoRA**, khác với đề bài | **Không.** Nên báo nhóm cập nhật README |
+| `evaluation/metrics.py` | BLEU-1/4, CIDEr theo âm tiết + `evaluate()`, dùng chung cho mọi mô hình | **Có.** Số chính thức vẫn lấy từ T06 của A |
+| `model/cnn_lstm.py` | Baseline CNN + LSTM attention của B, cùng interface với `ViTTransformerCaptioner` | Dùng để so sánh (cùng `training/train.py`) |
 
 ### Code mới cho phần của C (đã chạy thử trên dữ liệu giả)
 
 | File | Nội dung | Task |
 | :-- | :-- | :-- |
-| `model/vit_transformer.py` | `ViTTransformerCaptioner`: CLIP ViT-B/16 (hoặc ResNet-50) + Transformer decoder, đóng băng/mở encoder, greedy, beam search + repetition penalty, lưu/nạp | T12, T14 |
-| `training/train_vit_trf.py` | Huấn luyện 2 giai đoạn, AMP fp16, chấm BLEU/CIDEr trên val mỗi epoch, lưu `best.pt` / `last.pt`, chạy tiếp được khi bị ngắt, `--eval_only` xuất dự đoán cho A | T12, T14 |
+| `model/vit_transformer.py` | `ViTTransformerCaptioner`: CLIP ViT-B/16 (hoặc ResNet-101) + Transformer decoder, đóng băng/mở encoder, greedy, beam search + repetition penalty, lưu/nạp | T12, T14 |
+| `training/train.py` | Huấn luyện 2 giai đoạn, AMP fp16, chấm BLEU/CIDEr trên val mỗi epoch, lưu `best.pt` / `last.pt`, chạy tiếp được khi bị ngắt, `--eval_only` xuất dự đoán cho A | T12, T14 |
 | `inference/postprocess.py` | Chuẩn câu, lọc từ cấm (`banned_words.txt`), cờ tin cậy thấp | T13 |
-| `inference/vit_trf_caption.py` | `caption(image, length_mode, num_candidates)` trả JSON đúng interface mục 2 | T14 |
+| `inference/caption.py` | `CaptionModel.caption(image, length_mode, num_candidates)` trả JSON đúng interface mục 2, nạp được checkpoint của mọi mô hình | T14 |
 
 ---
 
@@ -58,7 +58,7 @@ Repo trên máy **không có thư mục `data/`**. Thư mục này nằm trong `
 - **Encoder:** dùng trọng số pretrained, không tự huấn luyện từ đầu. Giai đoạn 1 đóng băng toàn bộ; giai đoạn 2 mở 4 lớp cuối với learning rate nhỏ.
 - **Decoder:** tự viết, khởi tạo ngẫu nhiên. d_model 512, 8 head, 4 lớp, khoảng 20 triệu tham số.
 - **Tăng tốc:** mỗi batch lấy N ảnh kèm toàn bộ caption của chúng. Encoder chạy 1 lần cho mỗi ảnh, rồi dùng chung cho khoảng 5 caption.
-- **Bản đối chứng:** `--encoder resnet50` cho ra **CNN + Transformer**, cùng decoder. Dùng để so sánh công bằng với CNN + LSTM của B.
+- **Bản đối chứng:** `--encoder resnet101` cho ra **CNN + Transformer**, cùng decoder. Dùng để so sánh công bằng với CNN + LSTM của B.
 
 ---
 
@@ -75,7 +75,7 @@ Repo trên máy **không có thư mục `data/`**. Thư mục này nằm trong `
 | 4 | [ ] **Giai đoạn 2:** mở 4 lớp cuối ViT, khoảng 5 epoch, lr encoder 1e-5 | T12 | CIDEr val cao hơn giai đoạn 1; nếu không, giữ bản giai đoạn 1 |
 | 5 | [ ] *(khi A có COCO dịch)* tiền huấn luyện trên COCO dịch, rồi tinh chỉnh lại bước 3–4 bằng `--init` | T12 | So sánh có và không có tiền huấn luyện |
 | 6 | [ ] Chỉnh giải mã trên **val**: `--beam 3`, `--rep_penalty` 1.0/1.2/1.5; xem câu ở 2 chế độ Ngắn/Chi tiết | T14 | Chọn được bộ tham số; chấm **test** một lần; gửi `pred_test_beam3.json` cho A |
-| 7 | [ ] Bản đối chứng **CNN + Transformer** (`--encoder resnet50`, nên đổi đúng CNN mà B dùng) | — | Có thêm 1 dòng trong bảng so sánh của A (T17) |
+| 7 | [ ] Bản đối chứng **CNN + Transformer** (`--encoder resnet101`, nên đổi đúng CNN mà B dùng) | — | Có thêm 1 dòng trong bảng so sánh của A (T17) |
 | 8 | [ ] Hoàn thiện T13: điền `inference/banned_words.txt`; chọn ngưỡng `LOW_CONF_THRESHOLD` theo phân bố confidence trên val; giao cho B | T13 | B gọi được `postprocess()` trong `caption()` của baseline |
 | 9 | [ ] T15: FP16, ONNX (tách encoder và 1 bước decoder), INT8; đo p95 trên GPU 6 GB và CPU cho **cả 2 mô hình**; nhờ A chấm lại sau khi lượng tử hoá | T15 | Bảng p95 + điểm trước/sau tối ưu |
 | 10 | [ ] T16: cấu hình chọn phiên bản + hoàn tác trong API của B; viết model card | T16 | Đổi phiên bản bằng file cấu hình, không phải sửa code |
@@ -91,7 +91,7 @@ Repo trên máy **không có thư mục `data/`**. Thư mục này nằm trong `
 1. Đẩy code mới lên một nhánh riêng:
    ```bash
    git checkout -b c-vit-transformer
-   git add model/vit_transformer.py training/ inference/postprocess.py inference/vit_trf_caption.py docs/
+   git add model/ training/ evaluation/ inference/ notebooks/ docs/
    git commit -m "C: mô hình ViT + Transformer decoder, script train, caption()"
    git push -u origin c-vit-transformer
    ```
@@ -126,30 +126,30 @@ drive.mount('/content/drive')
 
 ```python
 # Cell 4: tạo vocab chung (bỏ qua nếu A đã gửi vocab.json -> chép vào data/merged_clean/)
-!python model/tokenizer.py
+!python -m model.tokenizer
 ```
 
 ```python
 # Cell 5: chạy thử nhanh (vài phút, lần đầu phải tải CLIP khoảng 600 MB) - phải chạy hết không lỗi
-!python training/train_vit_trf.py --data_dir data/merged_clean --out_dir /content/smoke --limit 64 --epochs 1 --batch_size 16
+!python -m training.train --data_dir data/merged_clean --out_dir /content/smoke --limit 64 --epochs 1 --batch_size 16
 ```
 
 ```python
 # Cell 6: GIAI ĐOẠN 1 - đóng băng encoder. Checkpoint lưu thẳng vào Drive
 RUNS = "/content/drive/MyDrive/vietcaption/runs"
-!python training/train_vit_trf.py --data_dir data/merged_clean --out_dir {RUNS}/vit_s1 \
+!python -m training.train --data_dir data/merged_clean --out_dir {RUNS}/vit_s1 \
     --epochs 15 --batch_size 32 --lr 3e-4
 ```
 
 ```python
 # Cell 7: GIAI ĐOẠN 2 - mở 4 lớp cuối của ViT
-!python training/train_vit_trf.py --data_dir data/merged_clean --out_dir {RUNS}/vit_s2 \
+!python -m training.train --data_dir data/merged_clean --out_dir {RUNS}/vit_s2 \
     --init {RUNS}/vit_s1/best.pt --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
 ```
 
 ```python
 # Cell 8: chấm test bằng beam search + xuất dự đoán cho A
-!python training/train_vit_trf.py --data_dir data/merged_clean --out_dir {RUNS}/vit_s2 \
+!python -m training.train --data_dir data/merged_clean --out_dir {RUNS}/vit_s2 \
     --init {RUNS}/vit_s2/best.pt --eval_only --split test --beam 3 --rep_penalty 1.2
 # -> {RUNS}/vit_s2/metrics_test_beam3.json và pred_test_beam3.json
 ```
@@ -158,14 +158,14 @@ RUNS = "/content/drive/MyDrive/vietcaption/runs"
 # Cell 9: thử caption() trên 1 ảnh (đúng JSON interface)
 import glob
 img = sorted(glob.glob("data/merged_clean/images/*.jpg"))[0]
-!python inference/vit_trf_caption.py --ckpt {RUNS}/vit_s2/best.pt "{img}" --mode short --n 3
+!python -m inference.caption --ckpt {RUNS}/vit_s2/best.pt "{img}" --mode short --n 3
 from IPython.display import Image; Image(img, width=320)
 ```
 
 ```python
-# Cell 10 (tuỳ chọn): bản đối chứng CNN + Transformer
-!python training/train_vit_trf.py --data_dir data/merged_clean --out_dir {RUNS}/cnn_trf \
-    --encoder resnet50 --epochs 15 --batch_size 32 --lr 3e-4
+# Cell 10 (tuỳ chọn): bản đối chứng CNN + Transformer (cùng ResNet-101 với baseline CNN + LSTM)
+!python -m training.train --data_dir data/merged_clean --out_dir {RUNS}/cnn_trf \
+    --encoder resnet101 --epochs 15 --batch_size 32 --lr 3e-4
 ```
 
 ### 4.3 Khi Colab bị ngắt giữa chừng
@@ -173,7 +173,7 @@ from IPython.display import Image; Image(img, width=320)
 Chạy lại cell 1 đến 4, rồi chạy **đúng lệnh đang dở**, thêm `--resume`:
 
 ```python
-!python training/train_vit_trf.py --data_dir data/merged_clean --out_dir {RUNS}/vit_s1 \
+!python -m training.train --data_dir data/merged_clean --out_dir {RUNS}/vit_s1 \
     --epochs 15 --batch_size 32 --lr 3e-4 --resume {RUNS}/vit_s1/last.pt
 ```
 
@@ -210,8 +210,8 @@ Chạy lại cell 1 đến 4, rồi chạy **đúng lệnh đang dở**, thêm `
 # Đo p95 bằng caption() (FP32 vs FP16) trên 100 ảnh
 import time, numpy as np, torch, glob
 from PIL import Image
-from inference.vit_trf_caption import ViTTransformerCaptionModel
-m = ViTTransformerCaptionModel(f"{RUNS}/vit_s2/best.pt")
+from inference.caption import CaptionModel
+m = CaptionModel(f"{RUNS}/vit_s2/best.pt")
 imgs = sorted(glob.glob("data/merged_clean/images/*.jpg"))[:100]
 def p95(model):
     t = [model.caption(Image.open(p))["latency_ms"] for p in imgs]
@@ -234,4 +234,4 @@ ONNX: beam search là vòng lặp Python, nên export **2 phần riêng**: `mode
 | A | Gửi `pred_*.json` (định dạng `[{"image_id", "caption"}]`) cho A chấm chính thức |
 | B | Baseline dùng CNN nào (để bản đối chứng CNN + Transformer dùng đúng CNN đó); baseline có dùng beam 3 không (để so sánh công bằng) |
 | B | Version `torch` / `transformers` trên server API phải **giống Colab** khi nạp checkpoint (tên tham số CLIP khác nhau giữa transformers 4.x và 5.x) |
-| Cả nhóm | `README.md` đang mô tả hướng Qwen2-VL + LoRA, khác với đề bài (CNN + LSTM attention, so sánh Transformer decoder) → cần cập nhật |
+| Cả nhóm | Pipeline đã gộp: `python -m training.train --arch {cnn_lstm,vit_trf}`, notebook Colab chung `notebooks/03_train_colab.ipynb` (xem README) |

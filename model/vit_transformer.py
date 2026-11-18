@@ -6,7 +6,7 @@
 
 encoder_name:
     "openai/clip-vit-base-patch16"  mô hình chính (197 vector, 768 chiều)
-    "resnet50"                      bản đối chứng CNN + Transformer (49 vector, 2048 chiều)
+    "resnet50" / "resnet101"        bản đối chứng CNN + Transformer (49 vector, 2048 chiều)
     "clip-tiny-random"              CLIP nhỏ khởi tạo ngẫu nhiên, chỉ để test code không cần mạng
 """
 import torch
@@ -14,40 +14,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from model.embedding import CaptionEmbedding
+from model.encoders import build_encoder, build_transform, cnn_stages, is_cnn  # noqa: F401 (build_transform: tương thích ngược)
 
-CLIP_MEAN, CLIP_STD = (0.4815, 0.4578, 0.4082), (0.2686, 0.2613, 0.2758)
-IMAGENET_MEAN, IMAGENET_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
-IMAGE_SIZE = 224
-
-
-def build_transform(encoder_name, train):
-    from torchvision import transforms as T
-    mean, std = (IMAGENET_MEAN, IMAGENET_STD) if encoder_name.startswith("resnet") else (CLIP_MEAN, CLIP_STD)
-    tf = [T.Resize(IMAGE_SIZE, interpolation=T.InterpolationMode.BICUBIC)]
-    # không lật ngang: caption có thể nói "bên trái/bên phải"
-    tf += [T.RandomCrop(IMAGE_SIZE), T.ColorJitter(0.1, 0.1, 0.1)] if train else [T.CenterCrop(IMAGE_SIZE)]
-    tf += [T.ToTensor(), T.Normalize(mean, std)]
-    return T.Compose(tf)
-
-
-def _build_encoder(name, pretrained=True):
-    """Trả (encoder, số chiều đặc trưng, số vector đặc trưng). pretrained=False: chỉ dựng khung (khi nạp checkpoint)."""
-    if name.startswith("resnet"):
-        import torchvision
-        net = getattr(torchvision.models, name)(weights="DEFAULT" if pretrained else None)
-        body = nn.Sequential(*list(net.children())[:-2])         # bỏ avgpool + fc -> (B, C, 7, 7)
-        return body, net.fc.in_features, (IMAGE_SIZE // 32) ** 2
-    from transformers import CLIPVisionConfig, CLIPVisionModel
-    if name == "clip-tiny-random":
-        cfg = CLIPVisionConfig(hidden_size=64, intermediate_size=128, num_hidden_layers=2,
-                               num_attention_heads=2, image_size=IMAGE_SIZE, patch_size=32)
-        enc = CLIPVisionModel(cfg)
-    elif pretrained:
-        enc = CLIPVisionModel.from_pretrained(name)
-    else:
-        enc = CLIPVisionModel(CLIPVisionConfig.from_pretrained(name))
-    c = enc.config
-    return enc, c.hidden_size, (c.image_size // c.patch_size) ** 2 + 1   # + token CLS
+ARCH = "vit_trf"
 
 
 class ViTTransformerCaptioner(nn.Module):
@@ -57,9 +26,9 @@ class ViTTransformerCaptioner(nn.Module):
         self.config = dict(vocab_size=vocab_size, encoder_name=encoder_name, d_model=d_model, n_layers=n_layers,
                            n_heads=n_heads, ff_dim=ff_dim, dropout=dropout, max_len=max_len, pad_id=pad_id)
         self.pad_id, self.max_len = pad_id, max_len
-        self.is_cnn = encoder_name.startswith("resnet")
+        self.is_cnn = is_cnn(encoder_name)
 
-        self.encoder, enc_dim, n_mem = _build_encoder(encoder_name, pretrained)
+        self.encoder, enc_dim, n_mem = build_encoder(encoder_name, pretrained)
         self.proj = nn.Sequential(nn.Linear(enc_dim, d_model), nn.LayerNorm(d_model), nn.Dropout(dropout))
         self.mem_pos = nn.Parameter(torch.zeros(1, n_mem, d_model))  # CNN không có vị trí sẵn như ViT
         nn.init.normal_(self.mem_pos, std=0.02)
@@ -76,7 +45,7 @@ class ViTTransformerCaptioner(nn.Module):
         for p in self.encoder.parameters():
             p.requires_grad = False
         if n_last > 0:
-            blocks = ([self.encoder[-1], self.encoder[-2]] if self.is_cnn   # layer4, layer3
+            blocks = (cnn_stages(self.encoder) if self.is_cnn   # layer4, layer3
                       # transformers 4.x: vision_model.encoder.layers, 5.x: encoder.layers
                       else list(next(m for n, m in self.encoder.named_modules() if n.endswith("encoder.layers"))))
             blocks = blocks[:n_last] if self.is_cnn else blocks[-n_last:]
@@ -179,7 +148,7 @@ class ViTTransformerCaptioner(nn.Module):
 
     # ---------- lưu / nạp ----------
     def save(self, path, **extra):
-        torch.save({"config": self.config, "model": self.state_dict(), **extra}, path)
+        torch.save({"arch": ARCH, "config": self.config, "model": self.state_dict(), **extra}, path)
 
     @classmethod
     def load(cls, path, map_location="cpu"):

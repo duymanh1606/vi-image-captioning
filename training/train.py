@@ -1,121 +1,44 @@
-"""Huấn luyện / đánh giá mô hình CLIP ViT + Transformer decoder (T12, T14).
+"""Huấn luyện / đánh giá mọi mô hình captioning bằng một script (T12, T14). Chạy từ thư mục gốc repo.
 
-Dữ liệu: thư mục merged_clean do 02_prepare_data.ipynb tạo ra
-    <data_dir>/captions_{train,val,test}.json   (định dạng COCO)
-    <data_dir>/images/*.jpg
-    <data_dir>/vocab.json                       (python model/tokenizer.py; thiếu thì tự tạo từ train)
+--arch cnn_lstm  CNN + LSTM attention (baseline của B), encoder mặc định resnet101
+--arch vit_trf   CLIP ViT + Transformer decoder (mô hình chính của C)
+                 --encoder resnet101 -> bản đối chứng CNN + Transformer (cùng CNN với baseline)
 
-Giai đoạn 1 (đóng băng encoder):
-    python training/train_vit_trf.py --data_dir data/merged_clean --out_dir runs/vit_s1 --epochs 10
-Giai đoạn 2 (mở 4 lớp cuối của ViT, lr encoder nhỏ):
-    python training/train_vit_trf.py --data_dir data/merged_clean --out_dir runs/vit_s2 \
-        --init runs/vit_s1/best.pt --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5
-Chấm trên test bằng beam search + xuất kết quả cho A:
-    python training/train_vit_trf.py --data_dir data/merged_clean --out_dir runs/vit_s2 \
+Baseline CNN + LSTM:
+    python -m training.train --arch cnn_lstm --data_dir data/merged_clean --out_dir runs/cnn_lstm --epochs 15
+ViT + Transformer, giai đoạn 1 (đóng băng encoder) rồi giai đoạn 2 (mở 4 lớp cuối, lr encoder nhỏ):
+    python -m training.train --arch vit_trf --data_dir data/merged_clean --out_dir runs/vit_s1 --epochs 15
+    python -m training.train --arch vit_trf --data_dir data/merged_clean --out_dir runs/vit_s2 \
+        --init runs/vit_s1/best.pt --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
+Chấm trên test bằng beam search + xuất kết quả cho A (kiến trúc tự đọc từ checkpoint):
+    python -m training.train --data_dir data/merged_clean --out_dir runs/vit_s2 \
         --init runs/vit_s2/best.pt --eval_only --split test --beam 3
-Bị ngắt giữa chừng (Colab): chạy lại đúng lệnh cũ, thêm --resume runs/vit_s1/last.pt
+Bị ngắt giữa chừng (Colab): chạy lại đúng lệnh cũ, thêm --resume <out_dir>/last.pt
 """
 import argparse
 import json
 import math
 import random
-import re
-import sys
 import time
-from collections import defaultdict
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 
 import torch
 import torch.nn.functional as F
-from PIL import Image
-from torch.nn.utils.rnn import pad_sequence
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader
 
-from model.tokenizer import Vocab, tokenize
-from model.vit_transformer import ViTTransformerCaptioner, build_transform
-
-
-# ------------------------------------------------------------------ dữ liệu
-class CocoCaptions(Dataset):
-    """Mỗi phần tử là 1 ẢNH kèm tất cả caption của nó -> encoder chỉ chạy 1 lần cho ~5 caption."""
-
-    def __init__(self, data_dir, split, vocab, transform, max_len=24, limit=0):
-        d = json.load(open(Path(data_dir) / f"captions_{split}.json", encoding="utf-8"))
-        caps = defaultdict(list)
-        for a in d["annotations"]:
-            caps[a["image_id"]].append(a["caption"])
-        self.items = [(im["id"], Path(data_dir) / "images" / im["file_name"], caps[im["id"]])
-                      for im in d["images"] if caps.get(im["id"])]
-        if limit:
-            self.items = self.items[:limit]
-        self.refs = {iid: [metric_text(c) for c in cs] for iid, _, cs in self.items}   # câu tham chiếu gốc để chấm
-        self.vocab, self.transform, self.max_len = vocab, transform, max_len
-
-    def __len__(self):
-        return len(self.items)
-
-    def __getitem__(self, i):
-        iid, path, caps = self.items[i]
-        img = self.transform(Image.open(path).convert("RGB"))
-        ids = [torch.tensor(self.vocab.encode(c, self.max_len)) for c in caps]
-        return img, ids, iid
+from evaluation.metrics import evaluate
+from model.encoders import build_transform
+from model.factory import ARCHS, DEFAULT_ENCODER, build_captioner, load_captioner, model_version
+from model.tokenizer import Vocab
+from training.data import CocoCaptions, collate, load_or_build_vocab
 
 
-def collate(batch, pad_id=Vocab.PAD_ID):
-    imgs = torch.stack([b[0] for b in batch])
-    seqs, idx = [], []
-    for i, (_, ids, _) in enumerate(batch):
-        seqs += ids
-        idx += [i] * len(ids)
-    return imgs, pad_sequence(seqs, batch_first=True, padding_value=pad_id), torch.tensor(idx), [b[2] for b in batch]
-
-
-# ------------------------------------------------------------------ chấm điểm
-def metric_text(s):
-    """Chuỗi để chấm BLEU/CIDEr: chữ thường, tách âm tiết, bỏ dấu câu."""
-    return " ".join(t for t in tokenize(s) if re.match(r"\w", t))
-
-
-def score(hyps, refs):
-    from pycocoevalcap.bleu.bleu import Bleu
-    from pycocoevalcap.cider.cider import Cider
-    gts = {i: refs[i] for i in hyps}
-    res = {i: [hyps[i]] for i in hyps}
-    try:
-        b, _ = Bleu(4).compute_score(gts, res, verbose=0)
-    except TypeError:
-        b, _ = Bleu(4).compute_score(gts, res)
-    c, _ = Cider().compute_score(gts, res)
-    return {"BLEU-1": round(b[0], 4), "BLEU-4": round(b[3], 4), "CIDEr": round(float(c), 4)}
-
-
-@torch.no_grad()
-def evaluate(model, loader, vocab, device, beam=1, max_len=24, rep_penalty=1.2, amp=False):
-    model.eval()
-    hyps, preds = {}, []
-    for imgs, _, _, iids in loader:
-        imgs = imgs.to(device)
-        with torch.autocast("cuda", torch.float16, enabled=amp):
-            if beam <= 1:
-                outs = [vocab.decode(r) for r in model.greedy(imgs, Vocab.BOS_ID, Vocab.EOS_ID, max_len)]
-            else:
-                outs = [vocab.decode(model.beam_search(imgs[k:k + 1], Vocab.BOS_ID, Vocab.EOS_ID, beam, max_len,
-                                                       rep_penalty=rep_penalty)[0][0]) for k in range(len(iids))]
-        for iid, text in zip(iids, outs):
-            hyps[iid] = metric_text(text)
-            preds.append({"image_id": iid, "caption": text})
-    return score(hyps, loader.dataset.refs), preds
-
-
-# ------------------------------------------------------------------ huấn luyện
 def get_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data_dir", required=True)
     ap.add_argument("--out_dir", required=True)
-    ap.add_argument("--encoder", default="openai/clip-vit-base-patch16", help="hoặc resnet50 (bản đối chứng CNN)")
+    ap.add_argument("--arch", default="vit_trf", choices=list(ARCHS), help="bỏ qua khi có --init/--resume")
+    ap.add_argument("--encoder", help=f"mặc định theo arch: {DEFAULT_ENCODER}")
     ap.add_argument("--init", help="checkpoint để khởi tạo (giai đoạn 2) hoặc để chấm (--eval_only)")
     ap.add_argument("--resume", help="last.pt để chạy tiếp khi bị ngắt")
     ap.add_argument("--vocab", help="mặc định <data_dir>/vocab.json")
@@ -126,8 +49,12 @@ def get_args():
     ap.add_argument("--unfreeze_last", type=int, default=0, help="số khối cuối của encoder được huấn luyện")
     ap.add_argument("--warmup", type=int, default=500)
     ap.add_argument("--label_smoothing", type=float, default=0.1)
-    ap.add_argument("--d_model", type=int, default=512)
-    ap.add_argument("--n_layers", type=int, default=4)
+    ap.add_argument("--d_model", type=int, default=512, help="vit_trf: d_model; cnn_lstm: chiều memory + LSTM")
+    ap.add_argument("--n_layers", type=int, default=4, help="vit_trf: số lớp decoder")
+    ap.add_argument("--embed_dim", type=int, default=256, help="cnn_lstm: chiều word embedding")
+    ap.add_argument("--att_dim", type=int, default=512, help="cnn_lstm: chiều attention")
+    ap.add_argument("--alpha_c", type=float, default=1.0,
+                    help="cnn_lstm: hệ số doubly stochastic attention (0 = tắt)")
     ap.add_argument("--max_len", type=int, default=24, help="độ dài tối đa caption, tính cả <bos>/<eos>")
     ap.add_argument("--num_workers", type=int, default=2)
     ap.add_argument("--eval_only", action="store_true")
@@ -138,6 +65,15 @@ def get_args():
     ap.add_argument("--no_amp", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
     return ap.parse_args()
+
+
+def new_model(a, vocab):
+    enc = a.encoder or DEFAULT_ENCODER[a.arch]
+    if a.arch == "cnn_lstm":
+        return build_captioner("cnn_lstm", len(vocab), encoder_name=enc, enc_dim=a.d_model, embed_dim=a.embed_dim,
+                               decoder_dim=a.d_model, attention_dim=a.att_dim)
+    return build_captioner("vit_trf", len(vocab), encoder_name=enc, d_model=a.d_model, n_layers=a.n_layers,
+                           n_heads=a.d_model // 64, ff_dim=4 * a.d_model, max_len=32)
 
 
 def main():
@@ -152,23 +88,18 @@ def main():
     # --- mô hình + vocab
     src = a.resume or a.init
     if src:
-        model, ckpt = ViTTransformerCaptioner.load(src)
+        model, ckpt = load_captioner(src)
         vocab = Vocab(ckpt["vocab"])
-        print(f"Nạp {src} (epoch {ckpt.get('epoch')}, {ckpt.get('metrics')})")
+        arch = ckpt.get("arch", "vit_trf")
+        print(f"Nạp {src} ({arch}, epoch {ckpt.get('epoch')}, {ckpt.get('metrics')})")
     else:
-        vpath = Path(a.vocab or Path(a.data_dir) / "vocab.json")
-        if vpath.exists():
-            vocab = Vocab.load(vpath)
-        else:
-            train = json.load(open(Path(a.data_dir) / "captions_train.json", encoding="utf-8"))
-            vocab = Vocab.build([x["caption"] for x in train["annotations"]])
-            vocab.save(out / "vocab.json")
-            print("Chưa có vocab.json -> tạo từ train, lưu ở", out / "vocab.json")
-        model = ViTTransformerCaptioner(len(vocab), a.encoder, d_model=a.d_model, n_layers=a.n_layers,
-                                        n_heads=a.d_model // 64, ff_dim=4 * a.d_model, max_len=32)
+        arch = a.arch
+        vocab = load_or_build_vocab(a.data_dir, a.vocab, save_to=out / "vocab.json")
+        model = new_model(a, vocab)
     enc_name = model.config["encoder_name"]
+    version = model_version(arch, enc_name)
     model.to(device)
-    print(f"vocab {len(vocab)} | encoder {enc_name} | thiết bị {device} | amp {amp}")
+    print(f"{version} | arch {arch} | vocab {len(vocab)} | encoder {enc_name} | thiết bị {device} | amp {amp}")
 
     mk = lambda split, train: CocoCaptions(a.data_dir, split, vocab, build_transform(enc_name, train), a.max_len, a.limit)
     loader = lambda ds, shuffle: DataLoader(ds, a.batch_size, shuffle=shuffle, num_workers=a.num_workers,
@@ -179,7 +110,9 @@ def main():
                                   a.rep_penalty, amp)
         tag = f"{a.split}_beam{a.beam}"
         json.dump(preds, open(out / f"pred_{tag}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        json.dump(metrics, open(out / f"metrics_{tag}.json", "w"), indent=2)
+        info = {"model_version": version, "arch": arch, "encoder": enc_name, "ckpt": str(src),
+                "split": a.split, "beam": a.beam, "rep_penalty": a.rep_penalty}
+        json.dump({**info, **metrics}, open(out / f"metrics_{tag}.json", "w"), indent=2)
         print(tag, metrics, "->", out / f"pred_{tag}.json")
         return
 
@@ -199,6 +132,7 @@ def main():
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
     n_train = sum(p.numel() for g in groups for p in g["params"])
     print(f"{len(train_dl.dataset)} ảnh train, {len(train_dl)} bước/epoch, {n_train / 1e6:.1f}M tham số được học")
+    use_att_reg = arch == "cnn_lstm" and a.alpha_c > 0
 
     start, best = 0, -1.0
     if a.resume:
@@ -213,9 +147,16 @@ def main():
         for step, (imgs, ids, idx, _) in enumerate(train_dl, 1):
             imgs, ids, idx = imgs.to(device, non_blocking=True), ids.to(device), idx.to(device)
             with torch.autocast("cuda", torch.float16, enabled=amp):
-                logits = model(imgs, ids, idx)
+                if use_att_reg:
+                    logits, alphas = model(imgs, ids, idx, return_alphas=True)
+                else:
+                    logits = model(imgs, ids, idx)
                 loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)).float(), ids[:, 1:].reshape(-1),
                                        ignore_index=Vocab.PAD_ID, label_smoothing=a.label_smoothing)
+                if use_att_reg:
+                    # doubly stochastic attention: mỗi vùng ảnh được chú ý tổng cộng ~1 lần qua các bước thật
+                    real = ids[:, 1:].ne(Vocab.PAD_ID).unsqueeze(2).float()
+                    loss = loss + a.alpha_c * ((1.0 - (alphas.float() * real).sum(1)) ** 2).mean()
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
@@ -236,9 +177,9 @@ def main():
 
         if metrics["CIDEr"] > best:
             best = metrics["CIDEr"]
-            model.save(out / "best.pt", vocab=vocab.itos, epoch=epoch, metrics=metrics)
+            model.save(out / "best.pt", vocab=vocab.itos, epoch=epoch, metrics=metrics, version=version)
             print(f"   -> best.pt (CIDEr {best})")
-        model.save(out / "last.pt", vocab=vocab.itos, epoch=epoch, metrics=metrics, best=best,
+        model.save(out / "last.pt", vocab=vocab.itos, epoch=epoch, metrics=metrics, best=best, version=version,
                    optimizer=opt.state_dict(), scheduler=sched.state_dict(), scaler=scaler.state_dict())
     print("Xong. CIDEr val tốt nhất:", best)
 
