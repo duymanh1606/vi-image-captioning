@@ -33,3 +33,6 @@ wandb/
 .DS_Store
 Thumbs.db
 
+# file do claude sinh
+.v-flow/
+.vflow-log/
