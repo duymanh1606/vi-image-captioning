@@ -1,7 +1,7 @@
 """Gom kết quả chấm của các mô hình thành 1 bảng so sánh (đầu vào cho T17 của A).
 
-    python -m evaluation.compare runs/                       # tìm mọi metrics_test_beam*.json trong runs/
-    python -m evaluation.compare runs/ --split val --out runs/compare_val.md
+    python -m evaluation.compare checkpoints/                       # tìm mọi metrics_test_beam*.json trong checkpoints/
+    python -m evaluation.compare checkpoints/ --split val --out checkpoints/compare_val.md
 """
 import argparse
 import json
@@ -28,7 +28,7 @@ def to_markdown(rows):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("root", nargs="?", default="runs")
+    ap.add_argument("root", nargs="?", default="checkpoints")
     ap.add_argument("--split", default="test")
     ap.add_argument("--out", help="ghi bảng markdown ra file")
     a = ap.parse_args()

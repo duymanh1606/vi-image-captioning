@@ -5,14 +5,14 @@
                  --encoder resnet101 -> bản đối chứng CNN + Transformer (cùng CNN với baseline)
 
 Baseline CNN + LSTM:
-    python -m training.train --arch cnn_lstm --data_dir data/merged_clean --out_dir runs/cnn_lstm --epochs 15
+    python -m training.train --arch cnn_lstm --data_dir data/merged_clean --out_dir checkpoints/cnn_lstm --epochs 15
 ViT + Transformer, giai đoạn 1 (đóng băng encoder) rồi giai đoạn 2 (mở 4 lớp cuối, lr encoder nhỏ):
-    python -m training.train --arch vit_trf --data_dir data/merged_clean --out_dir runs/vit_s1 --epochs 15
-    python -m training.train --arch vit_trf --data_dir data/merged_clean --out_dir runs/vit_s2 \
-        --init runs/vit_s1/best.pt --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
+    python -m training.train --arch vit_trf --data_dir data/merged_clean --out_dir checkpoints/vit_s1 --epochs 15
+    python -m training.train --arch vit_trf --data_dir data/merged_clean --out_dir checkpoints/vit_s2 \
+        --init checkpoints/vit_s1/best.pt --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
 Chấm trên test bằng beam search + xuất kết quả cho A (kiến trúc tự đọc từ checkpoint):
-    python -m training.train --data_dir data/merged_clean --out_dir runs/vit_s2 \
-        --init runs/vit_s2/best.pt --eval_only --split test --beam 3
+    python -m training.train --data_dir data/merged_clean --out_dir checkpoints/vit_s2 \
+        --init checkpoints/vit_s2/best.pt --eval_only --split test --beam 3
 Bị ngắt giữa chừng (Colab): chạy lại đúng lệnh cũ, thêm --resume <out_dir>/last.pt
 """
 import argparse

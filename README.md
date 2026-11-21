@@ -32,7 +32,7 @@ inference/
   caption.py                # CaptionModel.caption() -> JSON (interface T01), dùng cho mọi checkpoint
   postprocess.py            # chuẩn câu, lọc từ cấm, cờ tin cậy thấp
 docs/                       # kế hoạch từng thành viên
-data/  runs/  checkpoints/  # dữ liệu, kết quả train (không đưa lên git)
+data/  checkpoints/          # dữ liệu, checkpoint + kết quả train (không đưa lên git)
 ```
 
 Mọi lệnh chạy **từ thư mục gốc repo** dưới dạng `python -m <package>.<module>`.
@@ -44,11 +44,11 @@ Mọi lệnh chạy **từ thư mục gốc repo** dưới dạng `python -m <pa
                                                  │
             ┌────────────────────────────────────┼─────────────────────────────────┐
   training.train --arch cnn_lstm       training.train --arch vit_trf     training.train --arch vit_trf --encoder resnet101
-            └──────────────► runs/<tên>/best.pt (chọn theo CIDEr val) ◄────────────┘
+            └──────────────► checkpoints/<tên>/best.pt (chọn theo CIDEr val) ◄────────────┘
                                                  │
                  training.train --eval_only --split test --beam 3  ──► metrics_test_beam3.json, pred_test_beam3.json
                                                  │
-                         evaluation.compare runs/ ──► bảng so sánh      inference.caption ──► JSON cho API
+                         evaluation.compare checkpoints/ ──► bảng so sánh      inference.caption ──► JSON cho API
 ```
 
 ### 1. Chuẩn bị dữ liệu (1 lần)
@@ -66,26 +66,34 @@ python -m model.tokenizer          # -> data/merged_clean/vocab.json, cả nhóm
 Trên Colab: mở `notebooks/03_train_colab.ipynb`, chạy phần 0 rồi phần của mô hình cần train. Trên máy có GPU:
 
 ```bash
-python -m training.train --arch cnn_lstm --data_dir data/merged_clean --out_dir runs/cnn_lstm --epochs 15
-python -m training.train --arch vit_trf  --data_dir data/merged_clean --out_dir runs/vit_s1   --epochs 15
-python -m training.train --data_dir data/merged_clean --out_dir runs/vit_s2 --init runs/vit_s1/best.pt \
+python -m training.train --arch cnn_lstm --data_dir data/merged_clean --out_dir checkpoints/cnn_lstm --epochs 15
+python -m training.train --arch vit_trf  --data_dir data/merged_clean --out_dir checkpoints/vit_s1   --epochs 15
+python -m training.train --data_dir data/merged_clean --out_dir checkpoints/vit_s2 --init checkpoints/vit_s1/best.pt \
     --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
-python -m training.train --arch vit_trf --encoder resnet101 --data_dir data/merged_clean --out_dir runs/cnn_trf --epochs 15
+python -m training.train --arch vit_trf --encoder resnet101 --data_dir data/merged_clean --out_dir checkpoints/cnn_trf --epochs 15
 ```
 
 - Chạy thử trước: thêm `--limit 64 --epochs 1`.
-- Bị ngắt giữa chừng: chạy lại đúng lệnh, thêm `--resume runs/<tên>/last.pt`.
+- Bị ngắt giữa chừng: chạy lại đúng lệnh, thêm `--resume checkpoints/<tên>/last.pt`.
 - Mỗi epoch chấm BLEU/CIDEr trên **val** (greedy), ghi `log.jsonl`; `best.pt` là checkpoint có CIDEr val cao nhất.
 - Khi có `--init` / `--resume`, kiến trúc được đọc từ checkpoint, không cần `--arch`.
 
 ### 3. Chấm test và so sánh
 
+Checkpoint CNN + LSTM do B train theo định dạng riêng (không kèm vocab, tên khoá khác) cần chuyển về định dạng chung trước:
+
+```bash
+python -m model.convert_cnn_lstm best_model_cnn_lstm.zip --data_dir data/merged_clean --out checkpoints/cnn_lstm/best.pt
+```
+
+Vocab của B (1191 token) được dựng lại từ train, khác `vocab.json` chung (1426) nhưng điểm vẫn so sánh được vì chấm trên câu đã giải mã.
+
 ```bash
 for r in cnn_lstm vit_s2 cnn_trf; do
-  python -m training.train --data_dir data/merged_clean --out_dir runs/$r --init runs/$r/best.pt \
+  python -m training.train --data_dir data/merged_clean --out_dir checkpoints/$r --init checkpoints/$r/best.pt \
       --eval_only --split test --beam 3
 done
-python -m evaluation.compare runs/ --out runs/compare_test.md
+python -m evaluation.compare checkpoints/ --out checkpoints/compare_test.md
 ```
 
 Điểm trong repo chấm **theo âm tiết, bỏ dấu câu**, dùng để chọn checkpoint và so sánh nội bộ. Số liệu chính thức lấy từ script chấm của A. Tập test chỉ chấm **một lần** sau khi đã chốt tham số trên val.
@@ -93,13 +101,13 @@ python -m evaluation.compare runs/ --out runs/compare_test.md
 ### 4. Inference
 
 ```bash
-python -m inference.caption --ckpt runs/vit_s2/best.pt anh.jpg
-python -m inference.caption --ckpt runs/cnn_lstm/best.pt thu_muc_anh/ --mode detailed --n 3 --out ket_qua.json
+python -m inference.caption --ckpt checkpoints/vit_s2/best.pt anh.jpg
+python -m inference.caption --ckpt checkpoints/cnn_lstm/best.pt thu_muc_anh/ --mode detailed --n 3 --out ket_qua.json
 ```
 
 ```python
 from inference.caption import CaptionModel
-m = CaptionModel("runs/vit_s2/best.pt")
+m = CaptionModel("checkpoints/vit_s2/best.pt")
 m.caption(PIL.Image.open("anh.jpg"), length_mode="short", num_candidates=1)
 # {"request_id", "model_version", "captions": [{"rank", "text", "confidence"}], "low_confidence", "latency_ms"}
 ```
