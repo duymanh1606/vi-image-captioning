@@ -20,6 +20,7 @@ __pycache__/
 
 # ===== Kết quả huấn luyện =====
 checkpoints/
+exports/
 outputs/
 runs/
 wandb/
@@ -33,7 +34,3 @@ wandb/
 .idea/
 .DS_Store
 Thumbs.db
-
-# file do claude sinh
-.v-flow/
-.vflow-log/
