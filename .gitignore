@@ -34,3 +34,7 @@ wandb/
 .idea/
 .DS_Store
 Thumbs.db
+
+# ===== Tìm ảnh (retrieval/) =====
+vector_db/
+qdrant_storage/

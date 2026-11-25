@@ -1,0 +1,6 @@
+# Tầng chỉ mục & truy hồi (retrieval/). Cài SAU requirements-infer.txt (đã có torch, transformers, pillow, tqdm).
+#   pip install -r requirements-infer.txt -r requirements-retrieval.txt
+qdrant-client==1.20.0       # cố định version: DB local lưu dạng pickle -> máy dựng DB (Kaggle) và máy đọc DB phải cùng version
+sentence-transformers>=3.0  # text encoder (BAAI/bge-m3 mặc định)
+numpy
+tqdm
