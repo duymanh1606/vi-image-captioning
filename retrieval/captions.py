@@ -19,6 +19,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from retrieval import utf8_stdio
+from retrieval.registry import check_port
 
 DATA_DIR = "data/merged_clean"
 CAPTIONS_DIR = "captions"
@@ -27,10 +28,11 @@ HUMAN = "human"
 
 
 def check_model_code(model):
-    """Mã model dùng trong tên collection: chữ thường, số, '_' '-', không chứa '__' (dấu phân cách với tên encoder)."""
+    """Mã model dùng trong tên collection: chữ thường, số, '_' '-', không chứa '__' (dấu phân cách với tên encoder),
+    và phải có trong danh sách cổng retrieval.registry.PORTS."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]*", model) or "__" in model:
         raise ValueError(f"mã model không hợp lệ: {model!r} (chỉ a-z 0-9 _ -, không có '__')")
-    return model
+    return check_port(model)                  # phải là cổng đã khai báo trong retrieval/registry.py
 
 
 def load_images(data_dir=DATA_DIR, splits=SPLITS):

@@ -38,3 +38,5 @@ Thumbs.db
 # ===== Tìm ảnh (retrieval/) =====
 vector_db/
 qdrant_storage/
+captions/
+results/
