@@ -36,7 +36,7 @@ wandb/
 Thumbs.db
 
 # ===== Tìm ảnh (retrieval/) =====
-vector_db/
+vector_db*/
 qdrant_storage/
 captions/
 results/
@@ -44,3 +44,5 @@ results/
 # ===== Log công cụ (V Flow) =====
 .v-flow/logs/
 .vflow-log/
+results/*
+!results/retrieval/
