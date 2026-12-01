@@ -34,6 +34,8 @@ def main():
     ap.add_argument("--lora")
     ap.add_argument("--load_in_4bit", action="store_true")
     ap.add_argument("--beam", type=int, default=3)
+    ap.add_argument("--rep_penalty", type=float, default=1.2,
+                    help="nên lấy theo best_decode_<model>.json (cấu hình chọn trên val) để khớp file chấm test")
     ap.add_argument("--mode", default="short", choices=["short", "detailed"])
     ap.add_argument("--splits", nargs="+", default=list(SPLITS))
     ap.add_argument("--limit", type=int, default=0, help="chỉ làm N ảnh đầu (chạy thử)")
@@ -51,7 +53,7 @@ def main():
         return
     t = time.time()
     overrides = {k: v for k, v in dict(ckpt=a.ckpt, qwen=a.qwen, lora=a.lora, load_in_4bit=a.load_in_4bit,
-                                       beam=a.beam, mode=a.mode).items() if v}
+                                       beam=a.beam, mode=a.mode, rep_penalty=a.rep_penalty).items() if v}
     caption = get_captioner(a.model, **overrides).caption
     print(f"nạp mô hình {time.time() - t:.0f}s | provider {provider_name()}")
     out.parent.mkdir(parents=True, exist_ok=True)

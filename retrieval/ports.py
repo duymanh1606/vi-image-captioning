@@ -55,10 +55,10 @@ class TextEncoder(Protocol):
 class RepoCaptioner:
     """cnn_lstm / vit_trf / cnn_trf: đúng caption() mà API dùng (beam 3, chế độ short, hậu xử lý)."""
 
-    def __init__(self, code, ckpt, beam=3, mode="short"):
+    def __init__(self, code, ckpt, beam=3, mode="short", rep_penalty=1.2):
         from inference.caption import CaptionModel
         self.code, self.mode = code, mode
-        self.model = CaptionModel(ckpt, beam_size=beam)
+        self.model = CaptionModel(ckpt, beam_size=beam, rep_penalty=rep_penalty)
 
     def caption(self, image_path):
         from PIL import Image
@@ -76,11 +76,12 @@ class QwenAdapter:
         return self.model.caption(image_path)
 
 
-def builtin_captioner(code, ckpt=None, qwen=None, lora=None, load_in_4bit=False, beam=3, mode="short", **_):
+def builtin_captioner(code, ckpt=None, qwen=None, lora=None, load_in_4bit=False, beam=3, mode="short", rep_penalty=1.2,
+                      **_):
     if qwen:
         return QwenAdapter(code, qwen, lora, load_in_4bit)
     if ckpt:
-        return RepoCaptioner(code, ckpt, beam, mode)
+        return RepoCaptioner(code, ckpt, beam, mode, rep_penalty)
     raise ValueError(f"{code}: adapter tạm cần ckpt=<checkpoint repo> hoặc qwen=<model Qwen> "
                      f"(hoặc tầng model của A có model.registry)")
 

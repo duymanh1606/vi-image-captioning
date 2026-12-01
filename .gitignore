@@ -36,7 +36,7 @@ wandb/
 Thumbs.db
 
 # ===== Tìm ảnh (retrieval/) =====
-vector_db/
+vector_db*/
 qdrant_storage/
-captions/
-results/
+results/*
+!results/retrieval/
