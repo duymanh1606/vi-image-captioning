@@ -2,6 +2,9 @@
 
 > Phạm vi: T12 (huấn luyện), T13 (hậu xử lý), T14 (giải mã + `caption()`), T15 (tối ưu tốc độ), T16 (phiên bản + model card), và bản đối chứng CNN + Transformer.
 > Cập nhật: 18/11/2026
+>
+> Ghi chú 30/11/2026: hướng dẫn Colab ở mục 4 đã được thay bằng `notebooks/03_train_colab.ipynb` (xem README).
+> Trên Drive kết quả vẫn nằm trong `vietcaption/runs/` (`{RUNS}`); trên máy local là `checkpoints/`.
 
 ---
 
@@ -71,7 +74,7 @@ Repo trên máy **không có thư mục `data/`**. Thư mục này nằm trong `
 | 0 | [ ] Chốt với A, B: interface `CaptionModel` + JSON; tokenizer chung là `model/tokenizer.py`; vocab dựng từ train (nếu có COCO dịch thì dựng từ **cả hai**) | T01 | Có file interface + stub trên git |
 | 1 | [ ] Đưa `merged_clean.zip` lên Drive; đẩy code mới lên nhánh git | — | Colab giải nén được dữ liệu và clone được code |
 | 2 | [ ] Chạy thử nhanh (`--limit 64 --epochs 1`) | — | Chạy hết không lỗi, có `best.pt` |
-| 3 | [ ] **Giai đoạn 1:** đóng băng encoder, huấn luyện decoder khoảng 15 epoch | T12 | CIDEr val thôi tăng; có `runs/vit_s1/best.pt` |
+| 3 | [ ] **Giai đoạn 1:** đóng băng encoder, huấn luyện decoder khoảng 15 epoch | T12 | CIDEr val thôi tăng; có `{RUNS}/vit_s1/best.pt` |
 | 4 | [ ] **Giai đoạn 2:** mở 4 lớp cuối ViT, khoảng 5 epoch, lr encoder 1e-5 | T12 | CIDEr val cao hơn giai đoạn 1; nếu không, giữ bản giai đoạn 1 |
 | 5 | [ ] *(khi A có COCO dịch)* tiền huấn luyện trên COCO dịch, rồi tinh chỉnh lại bước 3–4 bằng `--init` | T12 | So sánh có và không có tiền huấn luyện |
 | 6 | [ ] Chỉnh giải mã trên **val**: `--beam 3`, `--rep_penalty` 1.0/1.2/1.5; xem câu ở 2 chế độ Ngắn/Chi tiết | T14 | Chọn được bộ tham số; chấm **test** một lần; gửi `pred_test_beam3.json` cho A |

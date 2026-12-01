@@ -1,4 +1,5 @@
 # Local: chuẩn bị dữ liệu, EDA, inference (cài torch bản CUDA theo pytorch.org trước)
+# Mức tối thiểu = bản đã chạy thử trên máy local (30/11/2026)
 
 # Dữ liệu + EDA (notebooks 01, 02)
 requests
@@ -12,5 +13,10 @@ matplotlib
 # Inference + chấm điểm
 torch
 torchvision
-transformers>=4.46
+transformers>=5.17   # Qwen3.5 cần bản có model_type qwen3_5 (đã chạy với 5.17.0); CNN / ViT chạy được từ 4.46
 pycocoevalcap
+
+# Qwen3.5 + LoRA (inference.qwen_caption, retrieval.caption_corpus --qwen)
+peft>=0.21           # adapter exports/qwen35_2b_lora lưu bằng peft 0.21.2
+accelerate           # device_map khi nạp model
+bitsandbytes         # chỉ cần cho --load_in_4bit (GPU NVIDIA)
