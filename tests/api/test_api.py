@@ -1,0 +1,178 @@
+"""Hợp đồng API (docs/PLAN_C_api.md mục 3) trên DB tạm của conftest.py."""
+import pytest
+
+from api.thumbnails import build_all, thumb_path
+from retrieval.captions import load_images
+from retrieval.registry import PORTS
+
+
+def err(r, status, code):
+    assert r.status_code == status, r.text
+    body = r.json()
+    assert body["error"]["code"] == code, body
+    assert body["request_id"] == r.headers["x-request-id"]
+    return body["error"]
+
+
+# ---------- hệ thống ----------
+def test_health(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
+    assert r.headers["x-request-id"]
+
+
+def test_ready(client):
+    r = client.get("/api/ready")
+    assert r.status_code == 200
+    assert r.json() == {"ready": True, "searchable": ["human", "vit_trf"]}
+
+
+def test_request_id_passthrough(client):
+    assert client.get("/api/health", headers={"X-Request-ID": "abc-123"}).headers["x-request-id"] == "abc-123"
+    for bad in ["has space", "x" * 65, "a;b"]:                     # sai định dạng -> tự sinh id mới
+        rid = client.get("/api/health", headers={"X-Request-ID": bad}).headers["x-request-id"]
+        assert rid != bad and len(rid) == 16
+
+
+def test_unknown_route(client):
+    err(client.get("/api/khong-co"), 404, "NOT_FOUND")
+
+
+def test_internal_error_has_request_id(client, monkeypatch):
+    def boom(*a, **k):
+        raise KeyError("x")
+    monkeypatch.setattr(client.app.state.service, "search", boom)
+    e = err(client.post("/api/search", json={"query": "chó", "model": "human"}), 500, "INTERNAL_ERROR")
+    assert "request_id" in e["message"]
+
+
+# ---------- danh sách model ----------
+def test_models_states(client):
+    body = client.get("/api/models").json()
+    by = {m["code"]: m for m in body["models"]}
+    assert list(by) == list(PORTS)                                    # đúng thứ tự khai báo
+    assert {c: m["state"] for c, m in by.items()} == {
+        "human": "open", "cnn_lstm": "closed", "cnn_trf": "misconfigured", "vit_trf": "partial",
+        "qwen": "indexing", "qwen_zeroshot": "closed"}
+    assert [c for c, m in by.items() if m["searchable"]] == ["human", "vit_trf"]
+    assert by["vit_trf"]["count"] == 3 and by["vit_trf"]["total"] == 12 and by["vit_trf"]["coverage"] == 0.25
+    assert by["human"]["reference"] is True and by["vit_trf"]["reference"] is False
+    assert by["qwen"]["progress"] == {"done": 6, "total": 12, "eta_s": 5}
+    assert by["vit_trf"]["progress"] is None
+    assert by["cnn_lstm"]["text_encoder"] is None and by["cnn_lstm"]["dim"] is None
+    assert body["default_model"] == "vit_trf"
+
+
+def test_default_model_fallback(make_client):
+    c = make_client(default_model="cnn_lstm")                        # cổng mặc định chưa mở -> cổng thật đầu tiên
+    assert c.get("/api/models").json()["default_model"] == "vit_trf"
+
+
+def test_hidden_models(make_client):
+    c = make_client(hidden_models=("human",))
+    codes = [m["code"] for m in c.get("/api/models").json()["models"]]
+    assert "human" not in codes
+    e = err(c.post("/api/search", json={"query": "con chó", "model": "human"}), 400, "UNKNOWN_MODEL")
+    assert "human" not in e["details"]["valid"]
+
+
+# ---------- tìm kiếm ----------
+@pytest.mark.parametrize("model,n_total", [("human", 12), ("vit_trf", 3)])
+def test_search_each_searchable_model(client, model, n_total):
+    r = client.post("/api/search", json={"query": "con chó chạy trên bãi biển", "model": model, "k": 5})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["request_id"] == r.headers["x-request-id"]
+    assert body["model"] == model and body["text_encoder"] == "hash" and body["k"] == 5
+    res = body["results"]
+    assert len(res) == min(5, n_total)
+    assert [x["rank"] for x in res] == list(range(1, len(res) + 1))
+    assert all(a["score"] >= b["score"] for a, b in zip(res, res[1:]))
+    for x in res:
+        assert x["image_url"] == f"/api/images/{x['image_id']}"
+        assert x["thumb_url"] == f"/api/images/{x['image_id']}/thumb"
+        assert "file_name" not in x
+    assert set(body["latency_ms"]) == {"encode", "search", "total"}
+
+
+def test_search_finds_right_image(client):
+    top = client.post("/api/search", json={"query": "con chó chạy trên bãi biển", "model": "human", "k": 1}).json()
+    assert top["results"][0]["image_id"] == 0
+
+
+def test_search_strips_query_and_filters_split(client):
+    r = client.post("/api/search", json={"query": "  con mèo  ", "model": "human", "k": 12, "split": "val"}).json()
+    assert r["query"] == "con mèo"
+    assert {x["split"] for x in r["results"]} == {"val"} and len(r["results"]) == 3
+
+
+def test_unknown_model(client):
+    e = err(client.post("/api/search", json={"query": "con chó", "model": "vit-trf"}), 400, "UNKNOWN_MODEL")
+    assert e["details"]["model"] == "vit-trf" and "vit_trf" in e["details"]["valid"]
+
+
+@pytest.mark.parametrize("model,state", [("cnn_lstm", "closed"), ("qwen", "indexing"), ("cnn_trf", "misconfigured")])
+def test_model_not_ready(client, model, state):
+    e = err(client.post("/api/search", json={"query": "con chó", "model": model}), 409, "MODEL_NOT_READY")
+    assert e["details"]["state"] == state
+    assert e["details"]["searchable"] == ["human", "vit_trf"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"query": "   ", "model": "human"},
+    {"query": "a" * 201, "model": "human"},
+    {"query": "con chó", "model": "human", "k": 0},
+    {"query": "con chó", "model": "human", "k": 51},
+    {"query": "con chó", "model": "human", "split": "abc"},
+    {"query": "con chó"},
+    {"query": "con chó", "model": "human", "encoder": "hash"},       # không cho chọn encoder
+])
+def test_validation(client, payload):
+    e = err(client.post("/api/search", json=payload), 422, "VALIDATION_ERROR")
+    assert e["details"] and all({"field", "message", "type"} <= set(d) for d in e["details"])
+
+
+# ---------- ảnh ----------
+def test_image(client):
+    r = client.get("/api/images/3")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    assert "immutable" in r.headers["cache-control"]
+
+
+def test_thumb_made_on_demand_then_served_from_disk(client):
+    path = thumb_path(client.app.state.settings.thumb_dir, 4)
+    assert not path.exists()
+    r = client.get("/api/images/4/thumb")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp" and r.content[:4] == b"RIFF"
+    assert path.read_bytes() == r.content
+    r2 = client.get("/api/images/4/thumb")
+    assert r2.status_code == 200 and r2.content == r.content
+
+
+def test_meta(client):
+    m = client.get("/api/images/9/meta").json()
+    assert m["image_id"] == 9 and m["split"] == "test" and m["source"] == "ktvic"
+    assert len(m["references"]) == 3 and m["references"][0].startswith("Một ")
+
+
+@pytest.mark.parametrize("suffix", ["", "/thumb", "/meta"])
+def test_image_not_found(client, suffix):
+    err(client.get(f"/api/images/999{suffix}"), 404, "IMAGE_NOT_FOUND")
+    err(client.get(f"/api/images/abc{suffix}"), 422, "VALIDATION_ERROR")
+    assert client.get(f"/api/images/..%2F..%2Fsecret{suffix}").status_code in (404, 422)
+
+
+def test_build_all_thumbnails(dataset, tmp_path):
+    images = load_images(dataset / "data")
+    made, skipped, failed = build_all(images, dataset / "data" / "images", tmp_path)
+    assert (made, skipped, failed) == (12, 0, [])
+    assert build_all(images, dataset / "data" / "images", tmp_path)[:2] == (0, 12)
+
+
+# ---------- OpenAPI ----------
+def test_openapi_lists_endpoints_and_errors(client):
+    spec = client.get("/openapi.json").json()
+    for p in ["/api/health", "/api/ready", "/api/models", "/api/search", "/api/images/{image_id}",
+              "/api/images/{image_id}/thumb", "/api/images/{image_id}/meta"]:
+        assert p in spec["paths"], p
+    assert {"400", "409", "422", "503"} <= set(spec["paths"]["/api/search"]["post"]["responses"])

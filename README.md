@@ -1,12 +1,13 @@
 # vi-image-captioning
 
-Sinh mô tả ảnh tiếng Việt trên UIT-ViIC + KTVIC. Nhóm so sánh 3 mô hình, dùng chung dữ liệu, tokenizer, cách chấm điểm và hàm `caption()`:
+Sinh mô tả ảnh tiếng Việt trên UIT-ViIC + KTVIC, và tìm ảnh bằng câu tiếng Việt dựa trên caption sinh ra. Nhóm so sánh 4 mô hình trên cùng dữ liệu và cùng cách chấm điểm (`evaluation.metrics`). 3 mô hình tự train dùng chung tokenizer và hàm `caption()`; Qwen3.5 dùng tokenizer riêng của nó.
 
-| Mô hình | `--arch` | Encoder | Decoder | Vai trò |
+| Mô hình | Cách train | Encoder | Decoder | Vai trò |
 | :-- | :-- | :-- | :-- | :-- |
-| CNN + LSTM | `cnn_lstm` | ResNet-101 | LSTM + Bahdanau attention | baseline (B) |
-| ViT + Transformer | `vit_trf` | CLIP ViT-B/16 | Transformer decoder 4 lớp | mô hình chính (C) |
-| CNN + Transformer | `vit_trf --encoder resnet101` | ResNet-101 | Transformer decoder 4 lớp | đối chứng: chỉ khác decoder so với baseline |
+| CNN + LSTM | `--arch cnn_lstm` | ResNet-101 | LSTM + Bahdanau attention | baseline (B) |
+| ViT + Transformer | `--arch vit_trf` | CLIP ViT-B/16 | Transformer decoder 4 lớp | mô hình chính (C) |
+| CNN + Transformer | `--arch vit_trf --encoder resnet101` | ResNet-101 | Transformer decoder 4 lớp | đối chứng: chỉ khác decoder so với baseline |
+| Qwen3.5-2B + LoRA | notebook 04 (Unsloth) | vision encoder của Qwen3.5 (đóng băng) | Qwen3.5 LM + LoRA r=16 | đối chứng: VLM có sẵn, chỉ fine-tune LoRA |
 
 ## Cấu trúc
 
@@ -14,7 +15,8 @@ Sinh mô tả ảnh tiếng Việt trên UIT-ViIC + KTVIC. Nhóm so sánh 3 mô 
 notebooks/
   01_eda.ipynb              # local: khám phá dữ liệu
   02_prepare_data.ipynb     # chạy 1 lần: tải UIT-ViIC + KTVIC, gộp, tiền xử lý -> data/merged_clean(.zip)
-  03_train_colab.ipynb      # Colab: train + chấm test + bảng so sánh, chỉ gọi script bên dưới
+  03_train_colab.ipynb      # Colab: train 3 mô hình + grid giải mã trên val + chấm test, chỉ gọi script bên dưới
+  04_finetune_colab.ipynb   # Colab: fine-tune LoRA cho Qwen3.5-2B, lưu adapter lên Drive (chấm điểm chạy local)
 model/
   tokenizer.py              # Vocab dùng chung (tách âm tiết, <pad>=0 <bos>=1 <eos>=2 <unk>=3)
   encoders.py               # encoder ảnh pretrained (ResNet / CLIP) + transform ảnh
@@ -22,39 +24,63 @@ model/
   cnn_lstm.py               # CNNLSTMCaptioner
   vit_transformer.py        # ViTTransformerCaptioner
   factory.py                # build_captioner(arch) / load_captioner(ckpt): chọn mô hình theo tên
+  convert_cnn_lstm.py       # chuyển checkpoint CNN + LSTM định dạng riêng của B sang định dạng chung
 training/
   data.py                   # CocoCaptions (1 ảnh + ~5 caption), collate, vocab
-  train.py                  # 1 script train / resume / eval cho mọi mô hình
+  train.py                  # 1 script train / resume / eval cho 3 mô hình tự train
 evaluation/
   metrics.py                # BLEU-1/4, CIDEr (theo âm tiết) + evaluate()
   compare.py                # gom metrics_*.json của các run thành bảng markdown
 inference/
-  caption.py                # CaptionModel.caption() -> JSON (interface T01), dùng cho mọi checkpoint
+  caption.py                # CaptionModel.caption() -> JSON (interface T01), dùng cho mọi checkpoint repo
   postprocess.py            # chuẩn câu, lọc từ cấm, cờ tin cậy thấp
+  qwen_caption.py           # QwenCaptioner: chạy / chấm Qwen3.5 (+ LoRA, 4-bit) trên máy local
+retrieval/                  # tìm ảnh bằng câu tiếng Việt (mục 5)
+  ports.py                  # 2 cổng mô hình: get_captioner(), get_text_encoder()
+  registry.py               # danh sách cổng (mỗi mô hình 1 cổng) + trạng thái closed / indexing / partial / open
+  captions.py               # corpus caption captions/<mã>.jsonl: nhập file dự đoán, baseline câu người viết
+  caption_corpus.py         # [GPU] sinh caption cho toàn bộ ảnh bằng 1 mô hình
+  text_encoder.py           # chuẩn hoá câu + text encoder (sentence-transformers / hash)
+  store.py                  # vector DB Qdrant: mỗi (mô hình, text encoder) 1 collection
+  index.py                  # nhúng theo lô vào DB, chạy tiếp được khi bị ngắt
+  search.py                 # Retriever.search(query, model, k) -> JSON cho API
+  evaluate.py               # Recall@K, MRR, độ trễ trên tập test
 docs/                       # kế hoạch từng thành viên
-data/  checkpoints/          # dữ liệu, checkpoint + kết quả train (không đưa lên git)
+requirements-infer.txt      # máy local: dữ liệu, EDA, inference, Qwen
+requirements-train.txt      # máy train (Colab / Kaggle)
+requirements-retrieval.txt  # thêm cho retrieval/, cài sau requirements-infer.txt
 ```
+
+Không đưa lên git: `data/` (dữ liệu), `checkpoints/` (checkpoint + kết quả chấm), `exports/` (adapter LoRA của Qwen), `captions/` `vector_db/` `results/` (retrieval).
 
 Mọi lệnh chạy **từ thư mục gốc repo** dưới dạng `python -m <package>.<module>`.
 
 ## Pipeline
 
 ```
-02_prepare_data ──► data/merged_clean/ ──► model.tokenizer ──► vocab.json (chung)
-                                                 │
-            ┌────────────────────────────────────┼─────────────────────────────────┐
-  training.train --arch cnn_lstm       training.train --arch vit_trf     training.train --arch vit_trf --encoder resnet101
-            └──────────────► checkpoints/<tên>/best.pt (chọn theo CIDEr val) ◄────────────┘
-                                                 │
-                 training.train --eval_only --split test --beam 3  ──► metrics_test_beam3.json, pred_test_beam3.json
-                                                 │
-                         evaluation.compare checkpoints/ ──► bảng so sánh      inference.caption ──► JSON cho API
+Huấn luyện
+  02_prepare_data ──► data/merged_clean/ ──► model.tokenizer ──► vocab.json (chung)
+     ├─► training.train --arch cnn_lstm                      ┐
+     ├─► training.train --arch vit_trf                       ├─► checkpoints/<tên>/best.pt (chọn theo CIDEr val)
+     ├─► training.train --arch vit_trf --encoder resnet101   ┘
+     └─► 04_finetune_colab (Qwen3.5 + LoRA) ─────────────────► exports/qwen35_2b_lora/
+
+Chấm điểm (chọn tham số giải mã trên val, chấm test đúng 1 lần)
+  training.train --eval_only           ┐
+  inference.qwen_caption --split test  ┴─► checkpoints/<tên>/test/metrics_test_beam*.json ──► evaluation.compare ──► bảng
+
+Dùng trong ứng dụng
+  inference.caption (CaptionModel) ──► JSON caption cho API
+  retrieval: caption mọi ảnh ──► text encoder ──► Qdrant ──► Retriever.search() ──► JSON tìm ảnh cho API
 ```
 
-### 1. Chuẩn bị dữ liệu (1 lần)
+### 1. Cài đặt và chuẩn bị dữ liệu (1 lần)
+
+Cài torch bản CUDA theo pytorch.org trước, rồi:
 
 ```bash
-pip install -r requirements-infer.txt
+pip install -r requirements-infer.txt                                 # dữ liệu, EDA, inference, Qwen
+pip install -r requirements-infer.txt -r requirements-retrieval.txt   # thêm phần tìm ảnh (mục 5)
 # chạy notebooks/02_prepare_data.ipynb -> data/merged_clean/ và data/merged_clean.zip
 python -m model.tokenizer          # -> data/merged_clean/vocab.json, cả nhóm dùng chung file này
 ```
@@ -63,7 +89,7 @@ python -m model.tokenizer          # -> data/merged_clean/vocab.json, cả nhóm
 
 ### 2. Huấn luyện
 
-Trên Colab: mở `notebooks/03_train_colab.ipynb`, chạy phần 0 rồi phần của mô hình cần train. Trên máy có GPU:
+**3 mô hình tự train.** Trên Colab: mở `notebooks/03_train_colab.ipynb`, chạy phần 0 rồi phần của mô hình cần train (kết quả lưu vào `MyDrive/vietcaption/runs/`). Trên máy có GPU:
 
 ```bash
 python -m training.train --arch cnn_lstm --data_dir data/merged_clean --out_dir checkpoints/cnn_lstm --epochs 15
@@ -78,6 +104,8 @@ python -m training.train --arch vit_trf --encoder resnet101 --data_dir data/merg
 - Mỗi epoch chấm BLEU/CIDEr trên **val** (greedy), ghi `log.jsonl`; `best.pt` là checkpoint có CIDEr val cao nhất.
 - Khi có `--init` / `--resume`, kiến trúc được đọc từ checkpoint, không cần `--arch`.
 
+**Qwen3.5-2B + LoRA.** Mở `notebooks/04_finetune_colab.ipynb` trên Colab (T4), chạy thử với `SMOKE = True` trước rồi mới train thật. Notebook chỉ train và lưu adapter lên Drive (`vietcaption/runs/qwen35_2b/lora/`). Tải thư mục đó về `exports/qwen35_2b_lora/`. Prompt và kích thước ảnh lúc train được lưu trong `qwen_config.json` cạnh adapter, inference local đọc lại để dùng đúng như lúc train.
+
 ### 3. Chấm test và so sánh
 
 Checkpoint CNN + LSTM do B train theo định dạng riêng (không kèm vocab, tên khoá khác) cần chuyển về định dạng chung trước:
@@ -88,11 +116,22 @@ python -m model.convert_cnn_lstm best_model_cnn_lstm.zip --data_dir data/merged_
 
 Vocab của B (1191 token) được dựng lại từ train, khác `vocab.json` chung (1426) nhưng điểm vẫn so sánh được vì chấm trên câu đã giải mã.
 
+Quy trình giống nhau cho mọi mô hình (notebook 03, phần 4):
+
+1. **Chọn tham số giải mã trên val:** thử beam ∈ {1, 3, 5} × rep_penalty ∈ {1.0, 1.2, 1.5} bằng `--eval_only --split val`, lấy cấu hình có CIDEr val cao nhất. Kết quả ghi vào `checkpoints/best_decode_<mô hình>.json`, bảng đầy đủ ở `checkpoints/<run>/decode_grid_val.csv`.
+2. **Chấm test đúng 1 lần** với cấu hình đã chọn:
+
 ```bash
-for r in cnn_lstm vit_s2 cnn_trf; do
-  python -m training.train --data_dir data/merged_clean --out_dir checkpoints/$r --init checkpoints/$r/best.pt \
-      --eval_only --split test --beam 3
-done
+# vd vit_s2 (beam 3, rep_penalty 1.2); cnn_trf: beam 3, rep_penalty 1.5; cnn_lstm: beam 5, rep_penalty 1.0
+python -m training.train --data_dir data/merged_clean --out_dir checkpoints/vit_s2/test --init checkpoints/vit_s2/best.pt \
+    --eval_only --split test --beam 3 --rep_penalty 1.2
+
+# Qwen3.5: greedy, quantize 4-bit lúc nạp (~1.9 GB VRAM)
+python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora exports/qwen35_2b_lora --load_in_4bit \
+    --split test --out_dir checkpoints/qwen35_2b/test --version qwen35-2b-lora
+python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --load_in_4bit \
+    --split test --out_dir checkpoints/qwen35_2b_zeroshot/test --version qwen35-2b-zeroshot
+
 python -m evaluation.compare checkpoints/ --out checkpoints/compare_test.md
 ```
 
@@ -103,6 +142,7 @@ python -m evaluation.compare checkpoints/ --out checkpoints/compare_test.md
 ```bash
 python -m inference.caption --ckpt checkpoints/vit_s2/best.pt anh.jpg
 python -m inference.caption --ckpt checkpoints/cnn_lstm/best.pt thu_muc_anh/ --mode detailed --n 3 --out ket_qua.json
+python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora exports/qwen35_2b_lora --load_in_4bit anh.jpg
 ```
 
 ```python
@@ -112,9 +152,45 @@ m.caption(PIL.Image.open("anh.jpg"), length_mode="short", num_candidates=1)
 # {"request_id", "model_version", "captions": [{"rank", "text", "confidence"}], "low_confidence", "latency_ms"}
 ```
 
+### 5. Tìm ảnh bằng câu (`retrieval/`)
+
+Cách làm "caption rồi so chữ": mỗi mô hình sinh 1 caption cho mỗi ảnh. Caption được nhúng bằng một text encoder tiếng Việt (mặc định `BAAI/bge-m3`) và lưu vào collection riêng của mô hình đó trong Qdrant. Câu truy vấn được nhúng bằng **đúng** text encoder đó rồi tìm láng giềng gần nhất. Mỗi mô hình là một "cổng" trong `retrieval/registry.py`.
+
+```bash
+# 1. Corpus caption captions/<mã>.jsonl (chọn 1 cách)
+python -m retrieval.captions human                                    # câu người viết đầu tiên của mỗi ảnh (cận trên)
+python -m retrieval.captions import checkpoints/vit_s2/test/pred_test_beam3.json --model vit_trf   # dự đoán có sẵn (chỉ test)
+python -m retrieval.caption_corpus --model vit_trf --ckpt checkpoints/vit_s2/best.pt               # [GPU] toàn bộ 8.174 ảnh
+python -m retrieval.captions stats                                    # số ảnh đã có caption theo split
+
+# 2. Nhúng + ghi vào vector DB (./vector_db, Qdrant local); bị ngắt thì chạy lại đúng lệnh
+python -m retrieval.index --model human vit_trf
+
+# 3. Trạng thái cổng, tìm thử, chấm Recall@K / MRR / độ trễ trên test
+python -m retrieval.registry
+python -m retrieval.search "hai con chó chạy trên bãi biển" --model vit_trf --k 5
+python -m retrieval.evaluate --models human vit_trf                  # -> results/retrieval_test.json + .md
+```
+
+```python
+from retrieval.search import Retriever
+r = Retriever("vector_db")            # hoặc Retriever(url="http://localhost:6333") khi chạy Qdrant server
+r.ports()                             # mọi cổng + trạng thái closed / indexing / partial / open (cho dropdown)
+r.search("một người đàn ông đi xe máy trên phố", model="vit_trf", k=10)
+# {"query", "model", "text_encoder", "k", "results": [{"rank", "image_id", "file_name", "score", "caption",
+#   "split", "source"}], "latency_ms": {"encode", "search", "total"}}
+```
+
+- Chạy thử offline, không tải model nào: thêm `--text_encoder hash` vào `index` / `evaluate`.
+- Mã mô hình phải có trong `PORTS` (`retrieval/registry.py`), gõ nhầm (vd `vit-trf`) sẽ bị từ chối. Cổng chỉ phủ một phần ảnh (vd chỉ nhập dự đoán test) có trạng thái `partial`, vẫn tìm được.
+- Qdrant local chỉ cho **một** process mở thư mục DB: đang chạy API thì dừng API rồi mới index, hoặc dùng Qdrant server.
+- `qdrant-client` cố định 1.20.0: DB local lưu dạng pickle nên máy dựng DB và máy đọc DB phải cùng version.
+- Khi tầng model của A có module `model.registry`, retrieval tự dùng nó; chưa có thì dùng adapter tạm chạy code trong repo. Kiểm tra: `python -m retrieval.ports --check --text_encoder hash`.
+
 ## Thêm mô hình mới
 
 1. Viết class trong `model/` có cùng interface: `forward(pixel_values, ids, img_index)`, `greedy()`, `beam_search()`, `set_trainable_encoder()`, `save()` / `load()`, thuộc tính `config["encoder_name"]`, và `save()` ghi `"arch"`.
 2. Đăng ký trong `model/factory.py` (`ARCHS`, `DEFAULT_ENCODER`, `model_version`) và thêm nhánh tạo mô hình trong `training/train.py` (`new_model`).
+3. Muốn dùng để tìm ảnh: thêm 1 dòng vào `PORTS` trong `retrieval/registry.py`.
 
-Train, chấm điểm, so sánh và `caption()` sẽ dùng được ngay.
+Train, chấm điểm, so sánh, `caption()` và tìm ảnh sẽ dùng được ngay.

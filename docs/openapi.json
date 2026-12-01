@@ -1,0 +1,781 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Tìm ảnh bằng câu tiếng Việt",
+  "description": "Tìm ảnh bằng câu tiếng Việt, chọn được từng model captioning.\n\nLuồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` → hiện `thumb_url` của từng kết quả.\nMọi lỗi có dạng `{\"error\": {\"code\", \"message\", \"details\"}, \"request_id\"}`; xem docs/PLAN_C_api.md mục 3.5.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "hệ thống"
+    ],
+    "summary": "Còn sống không (Docker healthcheck)",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/ready": {
+   "get": {
+    "tags": [
+     "hệ thống"
+    ],
+    "summary": "Sẵn sàng phục vụ: đã warm-up và có ít nhất 1 model tìm được",
+    "operationId": "ready_api_ready_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Ready"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Mọi model + trạng thái, để dựng bộ chọn model",
+    "description": "Thứ tự theo khai báo trong retrieval/registry.py. Chỉ chọn được model có searchable = true (state partial hoặc open). Trạng thái đọc lại sau mỗi VIC_PORTS_TTL_S giây.",
+    "operationId": "models_api_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ModelsResponse"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/search": {
+   "post": {
+    "tags": [
+     "tìm kiếm"
+    ],
+    "summary": "Tìm ảnh bằng câu tiếng Việt trên 1 model",
+    "description": "Câu truy vấn được nhúng bằng đúng text encoder của model đã chọn, rồi tìm láng giềng gần nhất trong không gian riêng của model đó. score chỉ so được trong cùng 1 model.",
+    "operationId": "search_api_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Conflict",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/images/{image_id}": {
+   "get": {
+    "tags": [
+     "ảnh"
+    ],
+    "summary": "Ảnh gốc (cạnh dài 448 px)",
+    "operationId": "image_api_images__image_id__get",
+    "parameters": [
+     {
+      "name": "image_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Image Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      },
+      "description": "Unprocessable Entity"
+     }
+    }
+   }
+  },
+  "/api/images/{image_id}/thumb": {
+   "get": {
+    "tags": [
+     "ảnh"
+    ],
+    "summary": "Ảnh thu nhỏ (WebP, cạnh dài 256 px)",
+    "operationId": "thumb_api_images__image_id__thumb_get",
+    "parameters": [
+     {
+      "name": "image_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Image Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      },
+      "description": "Unprocessable Entity"
+     }
+    }
+   }
+  },
+  "/api/images/{image_id}/meta": {
+   "get": {
+    "tags": [
+     "ảnh"
+    ],
+    "summary": "Split, nguồn và các caption người viết của ảnh",
+    "operationId": "meta_api_images__image_id__meta_get",
+    "parameters": [
+     {
+      "name": "image_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Image Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageMeta"
+        }
+       }
+      }
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      },
+      "description": "Not Found"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      },
+      "description": "Unprocessable Entity"
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "ErrorBody": {
+    "properties": {
+     "error": {
+      "$ref": "#/components/schemas/ErrorInfo"
+     },
+     "request_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Request Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "error",
+     "request_id"
+    ],
+    "title": "ErrorBody"
+   },
+   "ErrorInfo": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "title": "Code",
+      "examples": [
+       "MODEL_NOT_READY"
+      ]
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
+     "details": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Details"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "message"
+    ],
+    "title": "ErrorInfo"
+   },
+   "Health": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "const": "ok",
+      "title": "Status"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "title": "Health"
+   },
+   "ImageMeta": {
+    "properties": {
+     "image_id": {
+      "type": "integer",
+      "title": "Image Id"
+     },
+     "split": {
+      "type": "string",
+      "title": "Split"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "references": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "References",
+      "description": "các caption người viết cho ảnh"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image_id",
+     "split",
+     "source",
+     "references"
+    ],
+    "title": "ImageMeta"
+   },
+   "ModelInfo": {
+    "properties": {
+     "code": {
+      "type": "string",
+      "title": "Code",
+      "examples": [
+       "vit_trf"
+      ]
+     },
+     "label": {
+      "type": "string",
+      "title": "Label",
+      "examples": [
+       "ViT (CLIP) + Transformer"
+      ]
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "closed",
+       "indexing",
+       "partial",
+       "open",
+       "misconfigured"
+      ],
+      "title": "State"
+     },
+     "searchable": {
+      "type": "boolean",
+      "title": "Searchable",
+      "description": "chỉ true khi state là partial hoặc open"
+     },
+     "count": {
+      "type": "integer",
+      "title": "Count",
+      "description": "số ảnh đã có vector"
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total",
+      "description": "tổng số ảnh trong kho"
+     },
+     "coverage": {
+      "type": "number",
+      "title": "Coverage",
+      "description": "count / total"
+     },
+     "text_encoder": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text Encoder"
+     },
+     "dim": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dim"
+     },
+     "reference": {
+      "type": "boolean",
+      "title": "Reference",
+      "description": "cổng tham chiếu (caption người viết), không phải mô hình"
+     },
+     "progress": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Progress"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "chỉ có khi state = indexing"
+     }
+    },
+    "type": "object",
+    "required": [
+     "code",
+     "label",
+     "state",
+     "searchable",
+     "count",
+     "total",
+     "coverage",
+     "text_encoder",
+     "dim",
+     "reference",
+     "progress"
+    ],
+    "title": "ModelInfo"
+   },
+   "ModelsResponse": {
+    "properties": {
+     "default_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Default Model"
+     },
+     "models": {
+      "items": {
+       "$ref": "#/components/schemas/ModelInfo"
+      },
+      "type": "array",
+      "title": "Models"
+     }
+    },
+    "type": "object",
+    "required": [
+     "default_model",
+     "models"
+    ],
+    "title": "ModelsResponse"
+   },
+   "Progress": {
+    "properties": {
+     "done": {
+      "type": "integer",
+      "title": "Done"
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "eta_s": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Eta S"
+     }
+    },
+    "type": "object",
+    "required": [
+     "done",
+     "total",
+     "eta_s"
+    ],
+    "title": "Progress"
+   },
+   "Ready": {
+    "properties": {
+     "ready": {
+      "type": "boolean",
+      "title": "Ready"
+     },
+     "searchable": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Searchable"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ready",
+     "searchable"
+    ],
+    "title": "Ready"
+   },
+   "SearchLatency": {
+    "properties": {
+     "encode": {
+      "type": "number",
+      "title": "Encode"
+     },
+     "search": {
+      "type": "number",
+      "title": "Search"
+     },
+     "total": {
+      "type": "number",
+      "title": "Total"
+     }
+    },
+    "type": "object",
+    "required": [
+     "encode",
+     "search",
+     "total"
+    ],
+    "title": "SearchLatency"
+   },
+   "SearchRequest": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Query"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "mã model, lấy từ GET /api/models"
+     },
+     "k": {
+      "type": "integer",
+      "maximum": 50.0,
+      "minimum": 1.0,
+      "title": "K",
+      "default": 12
+     },
+     "split": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "train",
+         "val",
+         "test"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Split",
+      "description": "chỉ tìm trong 1 split; null = toàn bộ kho"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "query",
+     "model"
+    ],
+    "title": "SearchRequest",
+    "examples": [
+     {
+      "k": 12,
+      "model": "vit_trf",
+      "query": "hai con chó chạy trên bãi biển"
+     }
+    ]
+   },
+   "SearchResponse": {
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "title": "Request Id"
+     },
+     "query": {
+      "type": "string",
+      "title": "Query"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "model_label": {
+      "type": "string",
+      "title": "Model Label"
+     },
+     "text_encoder": {
+      "type": "string",
+      "title": "Text Encoder"
+     },
+     "k": {
+      "type": "integer",
+      "title": "K"
+     },
+     "coverage": {
+      "type": "number",
+      "title": "Coverage"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SearchResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "latency_ms": {
+      "$ref": "#/components/schemas/SearchLatency"
+     }
+    },
+    "type": "object",
+    "required": [
+     "request_id",
+     "query",
+     "model",
+     "model_label",
+     "text_encoder",
+     "k",
+     "coverage",
+     "results",
+     "latency_ms"
+    ],
+    "title": "SearchResponse"
+   },
+   "SearchResult": {
+    "properties": {
+     "rank": {
+      "type": "integer",
+      "title": "Rank"
+     },
+     "image_id": {
+      "type": "integer",
+      "title": "Image Id"
+     },
+     "score": {
+      "type": "number",
+      "title": "Score",
+      "description": "cosine giữa câu truy vấn và caption; chỉ so được trong cùng 1 model"
+     },
+     "caption": {
+      "type": "string",
+      "title": "Caption",
+      "description": "caption model này sinh cho ảnh"
+     },
+     "split": {
+      "type": "string",
+      "title": "Split"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "image_url": {
+      "type": "string",
+      "title": "Image Url"
+     },
+     "thumb_url": {
+      "type": "string",
+      "title": "Thumb Url"
+     }
+    },
+    "type": "object",
+    "required": [
+     "rank",
+     "image_id",
+     "score",
+     "caption",
+     "split",
+     "source",
+     "image_url",
+     "thumb_url"
+    ],
+    "title": "SearchResult"
+   }
+  }
+ }
+}

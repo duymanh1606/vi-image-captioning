@@ -1,0 +1,7 @@
+# Tầng API (api/) + test. Cài SAU requirements-infer.txt và requirements-retrieval.txt:
+#   pip install -r requirements-infer.txt -r requirements-retrieval.txt -r requirements-api.txt
+# Mức tối thiểu = bản đã chạy thử trên máy local (30/11/2026)
+fastapi>=0.165
+uvicorn[standard]>=0.55
+httpx>=0.28          # TestClient của FastAPI
+pytest>=9.2
