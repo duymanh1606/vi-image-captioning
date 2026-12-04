@@ -488,7 +488,7 @@ p95 ≤ 600 ms, trên CPU với bge-m3; ảnh thu nhỏ ≤ 20 ms.
 | 8 | [x] Test frontend (Vitest) + đầu-cuối (Playwright) | các kịch bản mục 10 chạy xanh |
 | 9 | [x] Backend phục vụ `web/dist`; hoàn thiện trạng thái tải / lỗi, bàn phím, màn hẹp | `npm run build` xong, mở `:8000` dùng được đầy đủ |
 | 10 | [ ] Chuyển sang bge-m3: B index lại bằng encoder mặc định; thêm warm-up + tự kiểm tra; đo độ trễ | có bảng p50 / p95 theo model; chốt mục tiêu độ trễ |
-| 11 | [ ] Docker: `Dockerfile` nhiều giai đoạn + compose qdrant / indexer / app (mục 8) | chạy được từ máy sạch theo hướng dẫn |
+| 11 | [x] Docker: `Dockerfile` nhiều giai đoạn + compose qdrant / indexer / app (mục 8) | chạy được từ máy sạch theo hướng dẫn |
 | 12 | [ ] Tài liệu: `docs/API.md`, `docs/openapi.json`, mục README, `api/log_stats.py` (mục 9) | người khác chạy và hiểu được mà không cần hỏi lại |
 
 **Mốc demo sớm:** xong bước 5 là đã demo được đầy đủ (tìm trên từng model + so sánh) với dữ liệu tập test.
@@ -510,7 +510,13 @@ p95 ≤ 600 ms, trên CPU với bge-m3; ảnh thu nhỏ ≤ 20 ms.
 - Test: pytest 41, Vitest 15, Playwright 7 (backend thật trên DB giả `tests/api/fixture_data.py`).
 - Đã thử với DB bge-m3 thật: 4 cổng `open` 8.174 ảnh + `qwen` `partial` 789 ảnh. `/api/search` khoảng 50–115 ms trên GPU,
   compare 4 model khoảng 360 ms (nhúng câu 4 lần). Chưa đo p50 / p95 có hệ thống (bước 10).
-- Còn lại: bước 6 (log JSON), 10 (đo độ trễ), 11 (Docker), 12 (tài liệu `docs/API.md`, `api/log_stats.py`).
+- Bước 11 (Docker): `Dockerfile` 2 giai đoạn (node:24-slim build giao diện → python:3.12-slim + torch 2.15 CPU), image
+  2,16 GB; `docker-compose.yml` có `qdrant` (v1.20.3), `indexer` (profile `index`), `app`. Đã chạy thử theo đúng hướng dẫn
+  README: indexer tải bge-m3 vào volume `hf_cache` rồi nhúng trên CPU ~18 caption/giây; `app` chạy offline, healthcheck
+  healthy, `/api/search` ~180 ms trên CPU, ảnh thu nhỏ ~23 ms, trạng thái "đang nạp x%" hiện đúng khi chạy song song
+  với indexer. Khác mục 8: `./data/thumbs` gắn đọc-ghi (ảnh thiếu tạo tại chỗ thì lưu lại); chưa gắn `./logs` vì bước 6
+  chưa làm.
+- Còn lại: bước 6 (log JSON), 10 (đo độ trễ), 12 (tài liệu `docs/API.md`, `api/log_stats.py`).
 
 Lệnh cho bước 1 (chạy trên máy local, không cần GPU):
 

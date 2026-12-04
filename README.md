@@ -205,6 +205,24 @@ Khi sửa giao diện: chạy `uvicorn api.main:app --reload --port 8000` ở m�
 (http://localhost:5173, tự chuyển `/api` sang :8000). Đổi schema ở `api/schemas.py` thì chạy `npm run gen:api` để sinh lại
 `docs/openapi.json` + `web/src/api/schema.d.ts`; `npm run build` báo lỗi nếu giao diện lệch hợp đồng.
 
+**Bằng Docker** (không cần Python / Node trên máy, chỉ cần `data/merged_clean/` và `captions/*.jsonl`):
+
+```bash
+docker compose up -d qdrant                      # vector DB server (Qdrant v1.20.3)
+docker compose --profile index run --rm indexer  # nạp captions/*.jsonl vào Qdrant; lần đầu tải bge-m3 (~2,3 GB)
+docker compose up -d app                         # http://localhost:8000 (đổi cổng: VIC_PORT=8080 docker compose up -d app)
+```
+
+- `indexer` mặc định nạp `human cnn_lstm cnn_trf vit_trf qwen`. Nạp riêng 1 model: thêm `--model qwen` vào cuối lệnh.
+  Chạy trên CPU, khoảng 18 caption/giây (máy 8 nhân): ~8 phút mỗi model 8.174 ảnh. Bị ngắt thì chạy lại đúng lệnh,
+  nó chạy tiếp từ chỗ dừng.
+- `vector_db/` trên máy không dùng được trong Docker (Qdrant local lưu dạng pickle): Qdrant server nạp lại từ `captions/`.
+- `app` chạy offline (`HF_HUB_OFFLINE=1`), dùng encoder `indexer` đã tải vào volume `hf_cache`, nên phải chạy `indexer` trước.
+- Sau khi `indexer` đã tải xong encoder, `app` chạy song song với `indexer` được: model đang nạp hiện "đang nạp x%, còn
+  khoảng y phút", các model khác vẫn tìm bình thường.
+- RAM đo được: `app` khoảng 0,8 GB, `indexer` khoảng 2,2 GB khi đang nhúng, Qdrant khoảng 80 MB.
+- Tìm lại từ đầu: `docker compose down -v` (xoá cả vector DB, tiến độ và encoder đã tải).
+
 ```bash
 pytest                                           # API (41 test)
 cd web && npm test                               # thành phần giao diện (Vitest)
