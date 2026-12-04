@@ -38,8 +38,6 @@ Thumbs.db
 # ===== Tìm ảnh (retrieval/) =====
 vector_db*/
 qdrant_storage/
-captions/
-results/
 
 # ===== Log công cụ (V Flow) =====
 .v-flow/logs/
