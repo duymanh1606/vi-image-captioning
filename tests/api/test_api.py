@@ -132,6 +132,71 @@ def test_validation(client, payload):
     assert e["details"] and all({"field", "message", "type"} <= set(d) for d in e["details"])
 
 
+# ---------- so sánh ----------
+def test_compare_keeps_order_and_isolates_not_ready_column(client):
+    models = ["vit_trf", "qwen", "human", "cnn_lstm"]
+    r = client.post("/api/search/compare", json={"query": "con chó chạy trên bãi biển", "models": models, "k": 4})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["request_id"] == r.headers["x-request-id"] and body["k"] == 4
+    cols = body["columns"]
+    assert [c["model"] for c in cols] == models
+    by = {c["model"]: c for c in cols}
+    for m, n in [("vit_trf", 3), ("human", 4)]:
+        assert by[m]["error"] is None and len(by[m]["results"]) == n
+        assert set(by[m]["latency_ms"]) == {"encode", "search"}
+        assert by[m]["results"][0]["thumb_url"].endswith("/thumb")
+    for m, state in [("qwen", "indexing"), ("cnn_lstm", "closed")]:
+        assert by[m]["results"] == [] and by[m]["latency_ms"] is None
+        assert by[m]["error"]["code"] == "MODEL_NOT_READY" and by[m]["error"]["details"]["state"] == state
+    assert by["vit_trf"]["coverage"] == 0.25 and by["human"]["coverage"] == 1.0
+    assert by["human"]["results"][0]["image_id"] == 0
+
+
+def test_compare_default_models_skip_reference(client):
+    body = client.post("/api/search/compare", json={"query": "con chó"}).json()
+    assert [c["model"] for c in body["columns"]] == ["vit_trf"] and body["k"] == 8
+
+
+def test_compare_unknown_model_fails_whole_request(client):
+    e = err(client.post("/api/search/compare", json={"query": "con chó", "models": ["human", "vit-trf"]}),
+            400, "UNKNOWN_MODEL")
+    assert e["details"]["model"] == "vit-trf"
+
+
+@pytest.mark.parametrize("payload", [
+    {"query": "", "models": ["human"]},
+    {"query": "con chó", "models": ["human", "human"]},
+    {"query": "con chó", "models": ["human"] + [f"m{i}" for i in range(6)]},
+    {"query": "con chó", "models": ["human"], "k": 21},
+    {"query": "con chó", "models": ["human"], "split": "abc"},
+])
+def test_compare_validation(client, payload):
+    err(client.post("/api/search/compare", json=payload), 422, "VALIDATION_ERROR")
+
+
+# ---------- giao diện (web/dist) ----------
+def test_serves_web_build(make_client, tmp_path):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><div id=root></div>", encoding="utf-8")
+    (dist / "assets" / "app-abc.js").write_text("console.log(1)", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("x", encoding="utf-8")
+    c = make_client(web_dir=str(dist))
+    for path in ["/", "/compare", "/compare?q=ch%C3%B3&models=human"]:
+        r = c.get(path)
+        assert r.status_code == 200 and "id=root" in r.text and r.headers["cache-control"] == "no-cache"
+    r = c.get("/assets/app-abc.js")
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
+    assert "id=root" in c.get("/..%2Fsecret.txt").text                  # không thoát khỏi dist
+    err(c.get("/api/khong-co"), 404, "NOT_FOUND")                       # /api sai vẫn là lỗi JSON
+    assert c.get("/api/models").status_code == 200
+
+
+def test_no_web_build_means_api_only(client):
+    err(client.get("/"), 404, "NOT_FOUND")
+
+
 # ---------- ảnh ----------
 def test_image(client):
     r = client.get("/api/images/3")
@@ -172,7 +237,7 @@ def test_build_all_thumbnails(dataset, tmp_path):
 # ---------- OpenAPI ----------
 def test_openapi_lists_endpoints_and_errors(client):
     spec = client.get("/openapi.json").json()
-    for p in ["/api/health", "/api/ready", "/api/models", "/api/search", "/api/images/{image_id}",
+    for p in ["/api/health", "/api/ready", "/api/models", "/api/search", "/api/search/compare", "/api/images/{image_id}",
               "/api/images/{image_id}/thumb", "/api/images/{image_id}/meta"]:
         assert p in spec["paths"], p
     assert {"400", "409", "422", "503"} <= set(spec["paths"]["/api/search"]["post"]["responses"])

@@ -44,3 +44,5 @@ qdrant_storage/
 .vflow-log/
 results/*
 !results/retrieval/
+.v-flow/
+

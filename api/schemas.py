@@ -1,9 +1,11 @@
 """Hợp đồng JSON của API (docs/PLAN_C_api.md mục 3). Cũng là nguồn của docs/openapi.json -> kiểu dữ liệu cho frontend."""
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 MAX_K = 50
+COMPARE_MAX_K = 20
+COMPARE_MAX_MODELS = 6
 QUERY_MAX_LEN = 200
 
 Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUERY_MAX_LEN)]
@@ -101,6 +103,52 @@ class SearchResponse(_Model):
     coverage: float
     results: list[SearchResult]
     latency_ms: SearchLatency
+
+
+# ---------- so sánh nhiều model ----------
+class CompareRequest(_Model):
+    model_config = ConfigDict(protected_namespaces=(), extra="forbid", json_schema_extra={
+        "examples": [{"query": "hai con chó chạy trên bãi biển", "models": ["vit_trf", "cnn_trf", "cnn_lstm", "qwen"],
+                      "k": 8, "split": None}]})
+
+    query: Query
+    models: list[str] = Field(default_factory=list, max_length=COMPARE_MAX_MODELS,
+                              description="1–6 mã khác nhau, giữ thứ tự cột; bỏ trống = mọi model tìm được, trừ tham chiếu")
+    k: int = Field(8, ge=1, le=COMPARE_MAX_K)
+    split: Split | None = None
+
+    @field_validator("models")
+    @classmethod
+    def _unique(cls, v):
+        if len(set(v)) != len(v):
+            raise ValueError("mã model bị trùng")
+        return v
+
+
+class CompareLatency(_Model):
+    encode: float
+    search: float
+
+
+class CompareColumn(_Model):
+    model: str
+    model_label: str
+    coverage: float
+    results: list[SearchResult]
+    latency_ms: CompareLatency | None = Field(description="null khi cột lỗi")
+    error: ErrorInfo | None = Field(description="lỗi riêng của cột (vd MODEL_NOT_READY); các cột khác vẫn có kết quả")
+
+
+class CompareTotal(_Model):
+    total: float
+
+
+class CompareResponse(_Model):
+    request_id: str
+    query: str
+    k: int
+    columns: list[CompareColumn]
+    latency_ms: CompareTotal
 
 
 # ---------- ảnh ----------

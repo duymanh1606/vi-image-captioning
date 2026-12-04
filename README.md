@@ -45,6 +45,9 @@ retrieval/                  # tìm ảnh bằng câu tiếng Việt (mục 5)
   index.py                  # nhúng theo lô vào DB, chạy tiếp được khi bị ngắt
   search.py                 # Retriever.search(query, model, k) -> JSON cho API
   evaluate.py               # Recall@K, MRR, độ trễ trên tập test
+api/                        # FastAPI: /api/models, /api/search, /api/search/compare, ảnh; phục vụ luôn web/dist (mục 6)
+web/                        # giao diện Vite + React + TS: màn Tìm kiếm (/) và So sánh (/compare)
+tests/                      # pytest cho api/ (DB giả, encoder hash; không cần mạng / GPU)
 docs/                       # kế hoạch từng thành viên
 requirements-infer.txt      # máy local: dữ liệu, EDA, inference, Qwen
 requirements-train.txt      # máy train (Colab / Kaggle)
@@ -186,6 +189,27 @@ r.search("một người đàn ông đi xe máy trên phố", model="vit_trf", k
 - Qdrant local chỉ cho **một** process mở thư mục DB: đang chạy API thì dừng API rồi mới index, hoặc dùng Qdrant server.
 - `qdrant-client` cố định 1.20.0: DB local lưu dạng pickle nên máy dựng DB và máy đọc DB phải cùng version.
 - Khi tầng model của A có module `model.registry`, retrieval tự dùng nó; chưa có thì dùng adapter tạm chạy code trong repo. Kiểm tra: `python -m retrieval.ports --check --text_encoder hash`.
+
+### 6. Ứng dụng tìm ảnh (`api/` + `web/`)
+
+Cần: đã index ít nhất 1 cổng (mục 5), Node 20+ cho giao diện. Thiết kế chi tiết: `docs/PLAN_C_api.md`.
+
+```bash
+pip install -r requirements-api.txt
+python -m api.thumbnails                         # 1 lần: ảnh thu nhỏ -> data/thumbs/ (~1 phút)
+cd web && npm ci && npm run build && cd ..       # giao diện -> web/dist
+uvicorn api.main:app --port 8000                 # giao diện: http://localhost:8000   API: http://localhost:8000/docs
+```
+
+Khi sửa giao diện: chạy `uvicorn api.main:app --reload --port 8000` ở một cửa sổ, `cd web && npm run dev` ở cửa sổ khác
+(http://localhost:5173, tự chuyển `/api` sang :8000). Đổi schema ở `api/schemas.py` thì chạy `npm run gen:api` để sinh lại
+`docs/openapi.json` + `web/src/api/schema.d.ts`; `npm run build` báo lỗi nếu giao diện lệch hợp đồng.
+
+```bash
+pytest                                           # API (41 test)
+cd web && npm test                               # thành phần giao diện (Vitest)
+cd web && npm run build && npm run e2e           # đầu-cuối (Playwright) trên backend thật + DB giả 12 ảnh
+```
 
 ## Thêm mô hình mới
 

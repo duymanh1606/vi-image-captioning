@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request
 
 from api.errors import request_id
 from api.routes import errors
-from api.schemas import SearchRequest, SearchResponse
+from api.schemas import CompareRequest, CompareResponse, SearchRequest, SearchResponse
 from api.service import get_service
 
 router = APIRouter(prefix="/api", tags=["tìm kiếm"])
@@ -14,6 +14,15 @@ def image_urls(image_id):
     return {"image_url": f"/api/images/{image_id}", "thumb_url": f"/api/images/{image_id}/thumb"}
 
 
+def coverage(port):
+    return round(port["count"] / port["total"], 4) if port["total"] else 0.0
+
+
+def to_results(res):
+    return [{"rank": r["rank"], "image_id": r["image_id"], "score": r["score"], "caption": r["caption"],
+             "split": r["split"], "source": r["source"], **image_urls(r["image_id"])} for r in res["results"]]
+
+
 @router.post("/search", response_model=SearchResponse, responses=errors(400, 409, 422, 503),
              summary="Tìm ảnh bằng câu tiếng Việt trên 1 model",
              description="Câu truy vấn được nhúng bằng đúng text encoder của model đã chọn, rồi tìm láng giềng gần "
@@ -21,8 +30,7 @@ def image_urls(image_id):
 def search(req: SearchRequest, request: Request):
     t0 = time.perf_counter()
     res, port = get_service(request).search(req.query, req.model, req.k, req.split)
-    results = [{"rank": r["rank"], "image_id": r["image_id"], "score": r["score"], "caption": r["caption"],
-                "split": r["split"], "source": r["source"], **image_urls(r["image_id"])} for r in res["results"]]
+    results = to_results(res)
     return {
         "request_id": request_id(request),
         "query": res["query"],
@@ -30,8 +38,29 @@ def search(req: SearchRequest, request: Request):
         "model_label": port["label"],
         "text_encoder": res["text_encoder"],
         "k": req.k,
-        "coverage": round(port["count"] / port["total"], 4) if port["total"] else 0.0,
+        "coverage": coverage(port),
         "results": results,
         "latency_ms": {"encode": res["latency_ms"]["encode"], "search": res["latency_ms"]["search"],
                        "total": round((time.perf_counter() - t0) * 1000, 1)},
     }
+
+
+@router.post("/search/compare", response_model=CompareResponse, responses=errors(400, 422, 503),
+             summary="Cùng một câu trên nhiều model, mỗi model 1 cột",
+             description="columns giữ đúng thứ tự models trong request. Model chưa sẵn sàng không làm hỏng cả "
+                         "request: lỗi nằm trong error của cột đó. Mã model lạ thì 400 cho cả request. "
+                         "Không so score giữa các cột.")
+def compare(req: CompareRequest, request: Request):
+    t0 = time.perf_counter()
+    columns = []
+    for code, port, res, err in get_service(request).compare(req.query, req.models, req.k, req.split):
+        columns.append({
+            "model": code,
+            "model_label": port["label"],
+            "coverage": coverage(port),
+            "results": to_results(res) if res else [],
+            "latency_ms": {"encode": res["latency_ms"]["encode"], "search": res["latency_ms"]["search"]} if res else None,
+            "error": {"code": err.code, "message": err.message, "details": err.details} if err else None,
+        })
+    return {"request_id": request_id(request), "query": req.query, "k": req.k, "columns": columns,
+            "latency_ms": {"total": round((time.perf_counter() - t0) * 1000, 1)}}

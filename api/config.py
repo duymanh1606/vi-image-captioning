@@ -5,6 +5,7 @@
     VIC_STATUS_DIR      file tiến độ retrieval.index ghi ra                  mặc định <VIC_DB>/status
     VIC_DATA_DIR        captions_*.json + images/                            mặc định data/merged_clean
     VIC_THUMB_DIR       ảnh thu nhỏ <image_id>.webp                          mặc định data/thumbs
+    VIC_WEB_DIR         bản build của giao diện; không có thì chỉ chạy API   mặc định web/dist
     VIC_TEXT_ENCODER    encoder ưu tiên khi 1 model có nhiều collection      mặc định BAAI/bge-m3
     VIC_DEFAULT_MODEL   model chọn sẵn trên giao diện                        mặc định vit_trf
     VIC_HIDDEN_MODELS   mã cổng ẩn khỏi API, cách nhau bởi dấu phẩy          mặc định trống
@@ -23,6 +24,7 @@ class Settings:
     status_dir: str | None = None
     data_dir: str = "data/merged_clean"
     thumb_dir: str = "data/thumbs"
+    web_dir: str = "web/dist"
     text_encoder: str = DEFAULT_TEXT_ENCODER
     default_model: str = "vit_trf"
     hidden_models: tuple[str, ...] = ()
@@ -47,6 +49,7 @@ class Settings:
             status_dir=get("STATUS_DIR", None),
             data_dir=get("DATA_DIR", d.data_dir),
             thumb_dir=get("THUMB_DIR", d.thumb_dir),
+            web_dir=get("WEB_DIR", d.web_dir),
             text_encoder=get("TEXT_ENCODER", d.text_encoder),
             default_model=get("DEFAULT_MODEL", d.default_model),
             hidden_models=tuple(m.strip() for m in get("HIDDEN_MODELS", "").split(",") if m.strip()),

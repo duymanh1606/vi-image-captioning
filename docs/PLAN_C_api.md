@@ -481,12 +481,12 @@ p95 ≤ 600 ms, trên CPU với bge-m3; ảnh thu nhỏ ≤ 20 ms.
 | 1 | [x] Dựng DB dev: mở các cổng `partial` từ dự đoán test có sẵn (encoder `hash` cho nhanh, lệnh ở dưới) | `python -m retrieval.registry`: `human` open, 5 cổng còn lại partial |
 | 2 | [x] Khung backend: config, lifespan, `/health`, `/ready`, `/models`, `/search`, đổi lỗi theo mục 3.5, xuất `openapi.json` | `curl` tìm được trên từng cổng; mã sai → 400, cổng đóng → 409 |
 | 3 | [x] Ảnh, ảnh thu nhỏ, `/meta` (mục 6) | 3 endpoint ảnh chạy được; đủ 8.174 ảnh thu nhỏ |
-| 4 | [ ] Khung frontend + màn **Tìm kiếm** (bộ chọn model, ô tìm, lưới ảnh, khung xem ảnh) | tìm được trên từng model qua giao diện, ở chế độ dev |
-| 5 | [ ] `/api/search/compare` + màn **So sánh** | so sánh 5 model trên một màn hình; cột lỗi không làm hỏng cột khác |
+| 4 | [x] Khung frontend + màn **Tìm kiếm** (bộ chọn model, ô tìm, lưới ảnh, khung xem ảnh) | tìm được trên từng model qua giao diện, ở chế độ dev |
+| 5 | [x] `/api/search/compare` + màn **So sánh** | so sánh 5 model trên một màn hình; cột lỗi không làm hỏng cột khác |
 | 6 | [ ] `request_id` + log JSON (mục 7) | mỗi request đúng 1 dòng log đủ trường |
-| 7 | [ ] Test backend (pytest) | pytest chạy xanh, không cần mạng hay GPU |
-| 8 | [ ] Test frontend (Vitest) + đầu-cuối (Playwright) | các kịch bản mục 10 chạy xanh |
-| 9 | [ ] Backend phục vụ `web/dist`; hoàn thiện trạng thái tải / lỗi, bàn phím, màn hẹp | `npm run build` xong, mở `:8000` dùng được đầy đủ |
+| 7 | [x] Test backend (pytest) | pytest chạy xanh, không cần mạng hay GPU |
+| 8 | [x] Test frontend (Vitest) + đầu-cuối (Playwright) | các kịch bản mục 10 chạy xanh |
+| 9 | [x] Backend phục vụ `web/dist`; hoàn thiện trạng thái tải / lỗi, bàn phím, màn hẹp | `npm run build` xong, mở `:8000` dùng được đầy đủ |
 | 10 | [ ] Chuyển sang bge-m3: B index lại bằng encoder mặc định; thêm warm-up + tự kiểm tra; đo độ trễ | có bảng p50 / p95 theo model; chốt mục tiêu độ trễ |
 | 11 | [ ] Docker: `Dockerfile` nhiều giai đoạn + compose qdrant / indexer / app (mục 8) | chạy được từ máy sạch theo hướng dẫn |
 | 12 | [ ] Tài liệu: `docs/API.md`, `docs/openapi.json`, mục README, `api/log_stats.py` (mục 9) | người khác chạy và hiểu được mà không cần hỏi lại |
@@ -500,6 +500,17 @@ p95 ≤ 600 ms, trên CPU với bge-m3; ảnh thu nhỏ ≤ 20 ms.
 - Đặc tả: `docs/openapi.json`.
 - Chạy với DB dev (encoder `hash`): `/api/search` mất khoảng 2 ms trên các cổng 789 ảnh, ảnh thu nhỏ khoảng 3 ms.
   Đây chưa phải số đo thật; độ trễ thật đo ở bước 10 với bge-m3.
+
+**Tiến độ 04/12/2026:** xong bước 4, 5, 7, 8, 9 (mốc demo).
+- `POST /api/search/compare`: cột lỗi (`MODEL_NOT_READY`) nằm trong `error` của cột, mã lạ → 400 cả request.
+- Backend phục vụ `web/dist` (`VIC_WEB_DIR`, `api/web.py`): `/assets/*` cache 1 năm, mọi đường dẫn khác ngoài `/api` →
+  `index.html`; `/api/*` sai vẫn là 404 JSON.
+- `web/`: Vite + React 19 + TS 5 + Tailwind 4 + TanStack Query 5 + React Router 8, kiểu sinh từ `docs/openapi.json`.
+  Ghim TypeScript 5: TypeScript 7 (bản Go) không có JS API mà `openapi-typescript` cần.
+- Test: pytest 41, Vitest 15, Playwright 7 (backend thật trên DB giả `tests/api/fixture_data.py`).
+- Đã thử với DB bge-m3 thật: 4 cổng `open` 8.174 ảnh + `qwen` `partial` 789 ảnh. `/api/search` khoảng 50–115 ms trên GPU,
+  compare 4 model khoảng 360 ms (nhúng câu 4 lần). Chưa đo p50 / p95 có hệ thống (bước 10).
+- Còn lại: bước 6 (log JSON), 10 (đo độ trễ), 11 (Docker), 12 (tài liệu `docs/API.md`, `api/log_stats.py`).
 
 Lệnh cho bước 1 (chạy trên máy local, không cần GPU):
 
