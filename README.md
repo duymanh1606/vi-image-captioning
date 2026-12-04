@@ -43,18 +43,21 @@ retrieval/                  # tìm ảnh bằng câu tiếng Việt (mục 5)
   text_encoder.py           # chuẩn hoá câu + text encoder (sentence-transformers / hash)
   store.py                  # vector DB Qdrant: mỗi (mô hình, text encoder) 1 collection
   index.py                  # nhúng theo lô vào DB, chạy tiếp được khi bị ngắt
+  restore.py                # nạp vector_db.zip dựng sẵn vào DB local / Qdrant server, không nhúng lại
   search.py                 # Retriever.search(query, model, k) -> JSON cho API
   evaluate.py               # Recall@K, MRR, độ trễ trên tập test
 api/                        # FastAPI: /api/models, /api/search, /api/search/compare, ảnh; phục vụ luôn web/dist (mục 6)
 web/                        # giao diện Vite + React + TS: màn Tìm kiếm (/) và So sánh (/compare)
-tests/                      # pytest cho api/ (DB giả, encoder hash; không cần mạng / GPU)
+tests/                      # pytest cho api/ và retrieval.restore (DB giả, encoder hash; không cần mạng / GPU)
+pipeline.py                 # 1 lệnh từ vector_db.zip tới app chạy được (mục 7)
 docs/                       # kế hoạch từng thành viên
 requirements-infer.txt      # máy local: dữ liệu, EDA, inference, Qwen
 requirements-train.txt      # máy train (Colab / Kaggle)
 requirements-retrieval.txt  # thêm cho retrieval/, cài sau requirements-infer.txt
 ```
 
-Không đưa lên git: `data/` (dữ liệu), `checkpoints/` (checkpoint + kết quả chấm), `exports/` (adapter LoRA của Qwen), `captions/` `vector_db/` `results/` (retrieval).
+Không đưa lên git: `data/` (dữ liệu), `checkpoints/` (checkpoint + kết quả chấm), `exports/` (adapter LoRA của Qwen), `vector_db/` và mọi file `*.zip` (kể cả `vector_db.zip`, chuyển qua Drive), `results/` trừ `results/retrieval/`.
+Có trên git: `captions/<model>.jsonl` (corpus caption để dựng lại vector DB) và `results/retrieval/` (bảng kết quả tìm ảnh).
 
 Mọi lệnh chạy **từ thư mục gốc repo** dưới dạng `python -m <package>.<module>`.
 
@@ -75,6 +78,11 @@ Chấm điểm (chọn tham số giải mã trên val, chấm test đúng 1 lầ
 Dùng trong ứng dụng
   inference.caption (CaptionModel) ──► JSON caption cho API
   retrieval: caption mọi ảnh ──► text encoder ──► Qdrant ──► Retriever.search() ──► JSON tìm ảnh cho API
+
+Triển khai (python -m pipeline, mục 7)
+  [Kaggle/Colab GPU] captions/*.jsonl ──► retrieval.index ──► vector_db/ ──► vector_db.zip
+  [máy chạy app]     vector_db.zip ──► retrieval.restore (kiểm tra khớp captions/) ──► vector_db/ hoặc Qdrant server
+                     ──► retrieval.evaluate (đối chiếu recall đã commit) ──► api + web ──► http://localhost:8000
 ```
 
 ### 1. Cài đặt và chuẩn bị dữ liệu (1 lần)
@@ -216,7 +224,8 @@ docker compose up -d app                         # http://localhost:8000 (đổi
 - `indexer` mặc định nạp `human cnn_lstm cnn_trf vit_trf qwen`. Nạp riêng 1 model: thêm `--model qwen` vào cuối lệnh.
   Chạy trên CPU, khoảng 18 caption/giây (máy 8 nhân): ~8 phút mỗi model 8.174 ảnh. Bị ngắt thì chạy lại đúng lệnh,
   nó chạy tiếp từ chỗ dừng.
-- `vector_db/` trên máy không dùng được trong Docker (Qdrant local lưu dạng pickle): Qdrant server nạp lại từ `captions/`.
+- Có `vector_db.zip` thì thay bước `indexer` bằng `docker compose --profile restore run --rm restore`: chép vector từ zip
+  vào Qdrant (~30 giây thay vì ~40 phút nhúng lại), kèm tải bge-m3 vào `hf_cache`. Hoặc gộp cả 3 bước: `python -m pipeline docker`.
 - `app` chạy offline (`HF_HUB_OFFLINE=1`), dùng encoder `indexer` đã tải vào volume `hf_cache`, nên phải chạy `indexer` trước.
 - Sau khi `indexer` đã tải xong encoder, `app` chạy song song với `indexer` được: model đang nạp hiện "đang nạp x%, còn
   khoảng y phút", các model khác vẫn tìm bình thường.
@@ -228,6 +237,43 @@ pytest                                           # API (41 test)
 cd web && npm test                               # thành phần giao diện (Vitest)
 cd web && npm run build && npm run e2e           # đầu-cuối (Playwright) trên backend thật + DB giả 12 ảnh
 ```
+
+### 7. Một lệnh cho cả pipeline (`pipeline.py`)
+
+DB dựng trên GPU (Kaggle / Colab) được nén thành `vector_db.zip` rồi mang về. `pipeline.py` nối các bước ở mục 5 và 6
+thành một lệnh. Bước nào đã xong thì tự bỏ qua, chạy lại bao nhiêu lần cũng được.
+
+```bash
+python -m pipeline                 # check -> restore -> eval -> thumbs -> web -> test
+python -m pipeline --serve         # như trên, xong thì chạy app: http://localhost:8000
+python -m pipeline serve           # chỉ chạy app
+python -m pipeline restore eval    # chỉ vài bước
+python -m pipeline --skip test     # bỏ bước
+python -m pipeline docker          # Docker: build -> qdrant -> restore -> app
+```
+
+| Bước | Làm gì | Bỏ qua khi |
+| :-- | :-- | :-- |
+| `check` | có đủ `data/merged_clean`, `captions/<model>.jsonl`, `vector_db.zip`, thư viện, `qdrant-client` 1.20.0 | — |
+| `restore` | `python -m retrieval.restore vector_db.zip`: kiểm tra từng collection (caption khớp `captions/`, ảnh khớp `data/`, vector chuẩn hoá) rồi mới thay `vector_db/`; bản cũ đổi tên `vector_db.bak-<giờ>` | `vector_db/` đã nạp đúng zip này (so sha256) |
+| `eval` | `retrieval.evaluate` trên test -> `results/retrieval_local.{json,md}`, so Recall@K / MRR với `results/retrieval/retrieval_test.json` đã commit | — |
+| `thumbs` | `api.thumbnails` -> `data/thumbs/` | đã đủ ảnh |
+| `web` | `npm ci` + `npm run build` -> `web/dist` | bản build mới hơn mã nguồn |
+| `test` | `pytest` + `npm test` | — |
+
+`retrieval.restore` dùng riêng được:
+
+```bash
+python -m retrieval.restore vector_db.zip --check                       # chỉ kiểm tra zip, không ghi gì
+python -m retrieval.restore vector_db.zip                               # -> ./vector_db
+python -m retrieval.restore vector_db.zip --url http://localhost:6333   # -> Qdrant server
+```
+
+- Zip bị từ chối vì "lệch captions/..." nghĩa là caption đã được sinh lại sau khi dựng zip. Dựng lại zip, hoặc nhúng lại trên
+  máy này: `python -m retrieval.index --model <mã>`.
+- Đang chạy API (Qdrant local) thì `restore` từ chối thay DB. Dừng API rồi chạy lại.
+- Dựng zip trên Kaggle / Colab: sau `retrieval.index`, nén **nội dung** thư mục `vector_db/` (`cd vector_db && zip -r ../vector_db.zip .`).
+  Zip có thư mục bọc ngoài cũng đọc được.
 
 ## Thêm mô hình mới
 
