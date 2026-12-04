@@ -205,7 +205,16 @@ def docker(a):
     say("docker: build image -> qdrant -> restore (chép vector từ zip) -> app")
     if not shutil.which("docker"):
         raise SystemExit("không thấy docker")
-    if not (ROOT / a.zip).exists():
+    # docker compose tự tạo thư mục rỗng cho đường dẫn bind mount không tồn tại (kể cả ./vector_db.zip) -> lỗi khó hiểu
+    # trong container. Kiểm tra trên máy host trước.
+    data = ROOT / "data" / "merged_clean"
+    missing = [str(p.relative_to(ROOT)) for p in (data / "images", data / "captions_test.json") if not p.exists()]
+    if missing:
+        raise SystemExit(f"thiếu {missing}: giải nén data/merged_clean.zip (Drive vietcaption/) vào data/merged_clean/")
+    zip_path = ROOT / a.zip
+    if zip_path.is_dir():
+        raise SystemExit(f"{a.zip} là thư mục (docker tạo khi chạy compose lúc chưa có zip): xoá đi rồi chép zip vào")
+    if not zip_path.exists():
         raise SystemExit(f"thiếu {a.zip}: không có zip thì nhúng lại từ captions/ bằng "
                          f"`docker compose --profile index run --rm indexer`")
     dc = ["docker", "compose"]
