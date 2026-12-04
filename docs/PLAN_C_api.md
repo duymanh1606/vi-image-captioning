@@ -417,14 +417,16 @@ Mỗi request ghi một dòng JSON, ra stdout và file `logs/api.jsonl` (xoay v�
 | :-- | :-- | :-- | :-- |
 | `qdrant` | `qdrant/qdrant`, tag cùng minor với `qdrant-client` 1.20 (kiểm tra tag tồn tại trước khi chốt) | vector DB server | `qdrant_storage` (named volume) |
 | `indexer` | build từ `Dockerfile`, profile `index`, chạy một lần | `retrieval.index --url http://qdrant:6333 ...` từ `captions/*.jsonl` | `./captions:ro`, `./data/merged_clean:ro`, `status`, `hf_cache` |
+| `restore` | build từ `Dockerfile`, profile `restore`, chạy một lần | `retrieval.restore /app/vector_db.zip --url http://qdrant:6333 --fetch_encoder`: chép vector từ zip, không nhúng lại | `./vector_db.zip:ro`, `./captions:ro`, `./data/merged_clean:ro`, `status`, `hf_cache` |
 | `app` | build từ `Dockerfile` | `uvicorn api.main:app`, 1 worker; phục vụ cả API lẫn giao diện | `./data/merged_clean:ro`, `./data/thumbs:ro`, `status:ro`, `hf_cache`, `./logs` |
 
 - **`Dockerfile` nhiều giai đoạn:** giai đoạn 1 dùng image Node (bản LTS) để `npm ci && npm run build`; giai đoạn 2 dùng
   `python:3.12-slim` + torch bản **CPU** + `requirements-retrieval.txt` + `requirements-api.txt`, chép `web/dist` từ giai đoạn 1.
   Một container chạy cả API lẫn giao diện, không cần nginx.
 - Image **không** cần checkpoint mô hình captioning, vì luồng truy vấn chỉ dùng text encoder.
-- DB local lưu dạng pickle nên **không mang sang server được**. Trong Docker, dữ liệu được nạp lại từ `captions/*.jsonl` bằng
-  service `indexer`. Thứ cần mang theo giữa các máy là thư mục `captions/`, không phải `vector_db/`.
+- Thư mục DB local không gắn thẳng vào Qdrant server được (định dạng khác). Có `vector_db.zip` thì service `restore` đọc zip
+  bằng `qdrant-client` (cùng version 1.20.0 với máy dựng zip), kiểm tra khớp `captions/` rồi chép vector sang server, mất
+  khoảng 30 giây. Không có zip thì `indexer` nhúng lại từ `captions/*.jsonl`, khoảng 8 phút mỗi model trên CPU.
 - bge-m3 được tải sẵn vào volume `hf_cache` một lần, rồi container chạy với `HF_HUB_OFFLINE=1`: không phải tải lại, chạy được
   khi không có mạng.
 - `app` có healthcheck gọi `/api/health` và `depends_on: qdrant` (điều kiện healthy).
@@ -433,7 +435,8 @@ Mỗi request ghi một dòng JSON, ra stdout và file `logs/api.jsonl` (xoay v�
 
 ```bash
 docker compose up -d qdrant
-docker compose --profile index run --rm indexer --model human cnn_lstm cnn_trf vit_trf qwen qwen_zeroshot
+docker compose --profile restore run --rm restore     # có vector_db.zip; không có thì:
+# docker compose --profile index run --rm indexer --model human cnn_lstm cnn_trf vit_trf qwen qwen_zeroshot
 docker compose up -d app          # giao diện: http://localhost:8000   API: http://localhost:8000/docs
 ```
 
