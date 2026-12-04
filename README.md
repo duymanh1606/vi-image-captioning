@@ -45,6 +45,9 @@ retrieval/                  # tìm ảnh bằng câu tiếng Việt (mục 5)
   index.py                  # nhúng theo lô vào DB, chạy tiếp được khi bị ngắt
   search.py                 # Retriever.search(query, model, k) -> JSON cho API
   evaluate.py               # Recall@K, MRR, độ trễ trên tập test
+api/                        # FastAPI: /api/models, /api/search, /api/search/compare, ảnh; phục vụ luôn web/dist (mục 6)
+web/                        # giao diện Vite + React + TS: màn Tìm kiếm (/) và So sánh (/compare)
+tests/                      # pytest cho api/ (DB giả, encoder hash; không cần mạng / GPU)
 docs/                       # kế hoạch từng thành viên
 requirements-infer.txt      # máy local: dữ liệu, EDA, inference, Qwen
 requirements-train.txt      # máy train (Colab / Kaggle)
@@ -186,6 +189,45 @@ r.search("một người đàn ông đi xe máy trên phố", model="vit_trf", k
 - Qdrant local chỉ cho **một** process mở thư mục DB: đang chạy API thì dừng API rồi mới index, hoặc dùng Qdrant server.
 - `qdrant-client` cố định 1.20.0: DB local lưu dạng pickle nên máy dựng DB và máy đọc DB phải cùng version.
 - Khi tầng model của A có module `model.registry`, retrieval tự dùng nó; chưa có thì dùng adapter tạm chạy code trong repo. Kiểm tra: `python -m retrieval.ports --check --text_encoder hash`.
+
+### 6. Ứng dụng tìm ảnh (`api/` + `web/`)
+
+Cần: đã index ít nhất 1 cổng (mục 5), Node 20+ cho giao diện. Thiết kế chi tiết: `docs/PLAN_C_api.md`.
+
+```bash
+pip install -r requirements-api.txt
+python -m api.thumbnails                         # 1 lần: ảnh thu nhỏ -> data/thumbs/ (~1 phút)
+cd web && npm ci && npm run build && cd ..       # giao diện -> web/dist
+uvicorn api.main:app --port 8000                 # giao diện: http://localhost:8000   API: http://localhost:8000/docs
+```
+
+Khi sửa giao diện: chạy `uvicorn api.main:app --reload --port 8000` ở một cửa sổ, `cd web && npm run dev` ở cửa sổ khác
+(http://localhost:5173, tự chuyển `/api` sang :8000). Đổi schema ở `api/schemas.py` thì chạy `npm run gen:api` để sinh lại
+`docs/openapi.json` + `web/src/api/schema.d.ts`; `npm run build` báo lỗi nếu giao diện lệch hợp đồng.
+
+**Bằng Docker** (không cần Python / Node trên máy, chỉ cần `data/merged_clean/` và `captions/*.jsonl`):
+
+```bash
+docker compose up -d qdrant                      # vector DB server (Qdrant v1.20.3)
+docker compose --profile index run --rm indexer  # nạp captions/*.jsonl vào Qdrant; lần đầu tải bge-m3 (~2,3 GB)
+docker compose up -d app                         # http://localhost:8000 (đổi cổng: VIC_PORT=8080 docker compose up -d app)
+```
+
+- `indexer` mặc định nạp `human cnn_lstm cnn_trf vit_trf qwen`. Nạp riêng 1 model: thêm `--model qwen` vào cuối lệnh.
+  Chạy trên CPU, khoảng 18 caption/giây (máy 8 nhân): ~8 phút mỗi model 8.174 ảnh. Bị ngắt thì chạy lại đúng lệnh,
+  nó chạy tiếp từ chỗ dừng.
+- `vector_db/` trên máy không dùng được trong Docker (Qdrant local lưu dạng pickle): Qdrant server nạp lại từ `captions/`.
+- `app` chạy offline (`HF_HUB_OFFLINE=1`), dùng encoder `indexer` đã tải vào volume `hf_cache`, nên phải chạy `indexer` trước.
+- Sau khi `indexer` đã tải xong encoder, `app` chạy song song với `indexer` được: model đang nạp hiện "đang nạp x%, còn
+  khoảng y phút", các model khác vẫn tìm bình thường.
+- RAM đo được: `app` khoảng 0,8 GB, `indexer` khoảng 2,2 GB khi đang nhúng, Qdrant khoảng 80 MB.
+- Tìm lại từ đầu: `docker compose down -v` (xoá cả vector DB, tiến độ và encoder đã tải).
+
+```bash
+pytest                                           # API (41 test)
+cd web && npm test                               # thành phần giao diện (Vitest)
+cd web && npm run build && npm run e2e           # đầu-cuối (Playwright) trên backend thật + DB giả 12 ảnh
+```
 
 ## Thêm mô hình mới
 

@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Tìm ảnh bằng câu tiếng Việt",
-  "description": "Tìm ảnh bằng câu tiếng Việt, chọn được từng model captioning.\n\nLuồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` → hiện `thumb_url` của từng kết quả.\nMọi lỗi có dạng `{\"error\": {\"code\", \"message\", \"details\"}, \"request_id\"}`; xem docs/PLAN_C_api.md mục 3.5.",
+  "description": "Tìm ảnh bằng câu tiếng Việt, chọn được từng model captioning.\n\nLuồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` (1 model) hoặc `POST /api/search/compare`\n(nhiều model, mỗi model 1 cột) → hiện `thumb_url` của từng kết quả.\nMọi lỗi có dạng `{\"error\": {\"code\", \"message\", \"details\"}, \"request_id\"}`; xem docs/PLAN_C_api.md mục 3.5.",
   "version": "0.1.0"
  },
  "paths": {
@@ -131,6 +131,68 @@
      },
      "409": {
       "description": "Conflict",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Unprocessable Entity",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Service Unavailable",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/search/compare": {
+   "post": {
+    "tags": [
+     "tìm kiếm"
+    ],
+    "summary": "Cùng một câu trên nhiều model, mỗi model 1 cột",
+    "description": "columns giữ đúng thứ tự models trong request. Model chưa sẵn sàng không làm hỏng cả request: lỗi nằm trong error của cột đó. Mã model lạ thì 400 cho cả request. Không so score giữa các cột.",
+    "operationId": "compare_api_search_compare_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompareRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CompareResponse"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Bad Request",
       "content": {
        "application/json": {
         "schema": {
@@ -307,6 +369,187 @@
  },
  "components": {
   "schemas": {
+   "CompareColumn": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "model_label": {
+      "type": "string",
+      "title": "Model Label"
+     },
+     "coverage": {
+      "type": "number",
+      "title": "Coverage"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SearchResult"
+      },
+      "type": "array",
+      "title": "Results"
+     },
+     "latency_ms": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CompareLatency"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null khi cột lỗi"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ErrorInfo"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "lỗi riêng của cột (vd MODEL_NOT_READY); các cột khác vẫn có kết quả"
+     }
+    },
+    "type": "object",
+    "required": [
+     "model",
+     "model_label",
+     "coverage",
+     "results",
+     "latency_ms",
+     "error"
+    ],
+    "title": "CompareColumn"
+   },
+   "CompareLatency": {
+    "properties": {
+     "encode": {
+      "type": "number",
+      "title": "Encode"
+     },
+     "search": {
+      "type": "number",
+      "title": "Search"
+     }
+    },
+    "type": "object",
+    "required": [
+     "encode",
+     "search"
+    ],
+    "title": "CompareLatency"
+   },
+   "CompareRequest": {
+    "properties": {
+     "query": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Query"
+     },
+     "models": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 6,
+      "title": "Models",
+      "description": "1–6 mã khác nhau, giữ thứ tự cột; bỏ trống = mọi model tìm được, trừ tham chiếu"
+     },
+     "k": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "K",
+      "default": 8
+     },
+     "split": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "train",
+         "val",
+         "test"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Split"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "query"
+    ],
+    "title": "CompareRequest",
+    "examples": [
+     {
+      "k": 8,
+      "models": [
+       "vit_trf",
+       "cnn_trf",
+       "cnn_lstm",
+       "qwen"
+      ],
+      "query": "hai con chó chạy trên bãi biển"
+     }
+    ]
+   },
+   "CompareResponse": {
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "title": "Request Id"
+     },
+     "query": {
+      "type": "string",
+      "title": "Query"
+     },
+     "k": {
+      "type": "integer",
+      "title": "K"
+     },
+     "columns": {
+      "items": {
+       "$ref": "#/components/schemas/CompareColumn"
+      },
+      "type": "array",
+      "title": "Columns"
+     },
+     "latency_ms": {
+      "$ref": "#/components/schemas/CompareTotal"
+     }
+    },
+    "type": "object",
+    "required": [
+     "request_id",
+     "query",
+     "k",
+     "columns",
+     "latency_ms"
+    ],
+    "title": "CompareResponse"
+   },
+   "CompareTotal": {
+    "properties": {
+     "total": {
+      "type": "number",
+      "title": "Total"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total"
+    ],
+    "title": "CompareTotal"
+   },
    "ErrorBody": {
     "properties": {
      "error": {

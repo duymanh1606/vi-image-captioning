@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from api import errors, middleware
+from api import errors, middleware, web
 from api.config import Settings
 from api.routes import health, images, models, search
 from api.service import SearchService
@@ -20,7 +20,8 @@ log = logging.getLogger("api")
 
 DESCRIPTION = """Tìm ảnh bằng câu tiếng Việt, chọn được từng model captioning.
 
-Luồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` → hiện `thumb_url` của từng kết quả.
+Luồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` (1 model) hoặc `POST /api/search/compare`
+(nhiều model, mỗi model 1 cột) → hiện `thumb_url` của từng kết quả.
 Mọi lỗi có dạng `{"error": {"code", "message", "details"}, "request_id"}`; xem docs/PLAN_C_api.md mục 3.5."""
 
 
@@ -61,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     errors.install(app)
     for r in (health, models, search, images):
         app.include_router(r.router)
+    web.install(app, settings.web_dir)              # sau cùng: route bắt mọi đường dẫn không phải /api
     return app
 
 

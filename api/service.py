@@ -183,6 +183,28 @@ class SearchService:
             raise ApiError(422, "VALIDATION_ERROR", str(e))
         return res, p
 
+    def compare(self, query, models, k, split=None):
+        """Cùng 1 câu trên nhiều model -> [(code, cổng, kết quả Retriever.search hoặc None, ApiError hoặc None)].
+
+        Mã lạ -> 400 cho cả request. Model chưa sẵn sàng -> lỗi nằm trong cột đó, các cột khác vẫn có kết quả.
+        models rỗng = mọi cổng tìm được trừ cổng tham chiếu."""
+        ports = self.ports()
+        unknown = [m for m in models if m not in ports]
+        if unknown:
+            raise unknown_model(unknown[0], list(ports))
+        if not models:
+            models = [c for c, p in ports.items() if p["searchable"] and c != HUMAN]
+        out = []
+        for code in models:
+            try:
+                res, p = self.search(query, code, k, split)
+                out.append((code, p, res, None))
+            except ApiError as e:
+                if e.status != 409:              # DB mất kết nối, query sai...: hỏng cả request
+                    raise
+                out.append((code, self.ports().get(code, ports[code]), None, e))
+        return out
+
     # ---------- ảnh ----------
     def image(self, image_id):
         im = self.images.get(image_id)

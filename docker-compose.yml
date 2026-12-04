@@ -1,0 +1,69 @@
+# Chạy ứng dụng tìm ảnh bằng Docker (docs/PLAN_C_api.md mục 8). Từ thư mục gốc repo:
+#
+#   docker compose up -d qdrant
+#   docker compose --profile index run --rm indexer                 # nạp captions/*.jsonl vào Qdrant (lần đầu tải bge-m3)
+#   docker compose up -d app                                        # giao diện http://localhost:8000, API /docs
+#
+# Cần có trên máy: data/merged_clean/ (ảnh + captions_*.json) và captions/<mã>.jsonl.
+# Vector DB local (vector_db/) không mang vào được (lưu dạng pickle): Qdrant server nạp lại từ captions/.
+name: vic
+
+x-app: &app-image
+  image: vic-app:latest
+  build: .
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3            # cùng minor với qdrant-client 1.20.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${VIC_QDRANT_PORT:-6333}:6333"   # chỉ để xem từ máy host (dashboard, retrieval.registry --url)
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # chạy 1 lần (và mỗi khi captions/ đổi). Bị ngắt thì chạy lại đúng lệnh: retrieval.index chạy tiếp được.
+  indexer:
+    <<: *app-image
+    profiles: ["index"]
+    healthcheck:
+      disable: true                          # không chạy web server: bỏ healthcheck kế thừa từ image
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    entrypoint: ["python", "-m", "retrieval.index", "--url", "http://qdrant:6333"]
+    command: ["--model", "human", "cnn_lstm", "cnn_trf", "vit_trf", "qwen"]
+    volumes:
+      - ./captions:/app/captions:ro
+      - ./data/merged_clean:/app/data/merged_clean:ro
+      - status:/app/vector_db/status         # tiến độ index, app đọc để báo "đang nạp x%"
+      - hf_cache:/hf                         # lần đầu tải bge-m3 (~2,3 GB) vào đây
+
+  app:
+    <<: *app-image
+    restart: unless-stopped
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    ports:
+      - "${VIC_PORT:-8000}:8000"
+    environment:
+      VIC_QDRANT_URL: http://qdrant:6333
+      VIC_STATUS_DIR: /app/vector_db/status
+      VIC_DEFAULT_MODEL: ${VIC_DEFAULT_MODEL:-vit_trf}
+      VIC_HIDDEN_MODELS: ${VIC_HIDDEN_MODELS:-}
+      HF_HUB_OFFLINE: "1"                    # encoder đã có trong hf_cache (do indexer tải): không cần mạng
+    volumes:
+      - ./data/merged_clean:/app/data/merged_clean:ro
+      - ./data/thumbs:/app/data/thumbs       # ảnh thu nhỏ; thiếu thì tạo tại chỗ và lưu lại
+      - status:/app/vector_db/status:ro
+      - hf_cache:/hf
+
+volumes:
+  qdrant_storage:
+  status:
+  hf_cache:
