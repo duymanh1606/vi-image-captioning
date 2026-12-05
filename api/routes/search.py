@@ -19,8 +19,13 @@ def coverage(port):
 
 
 def to_results(res):
-    return [{"rank": r["rank"], "image_id": r["image_id"], "score": r["score"], "caption": r["caption"],
+    return [{"rank": r["rank"], "image_id": r["image_id"], "score": r["score"], "dense_score": r["dense_score"],
+             "rerank_score": r["rerank_score"], "caption": r["caption"], "matched_caption": r["matched_caption"],
              "split": r["split"], "source": r["source"], **image_urls(r["image_id"])} for r in res["results"]]
+
+
+def latency(res):
+    return {p: res["latency_ms"][p] for p in ("encode", "search", "rerank")}
 
 
 @router.post("/search", response_model=SearchResponse, responses=errors(400, 409, 422, 503),
@@ -29,7 +34,7 @@ def to_results(res):
                          "nhất trong không gian riêng của model đó. score chỉ so được trong cùng 1 model.")
 def search(req: SearchRequest, request: Request):
     t0 = time.perf_counter()
-    res, port = get_service(request).search(req.query, req.model, req.k, req.split)
+    res, port = get_service(request).search(req.query, req.model, req.k, req.split, req.rerank)
     results = to_results(res)
     return {
         "request_id": request_id(request),
@@ -37,11 +42,11 @@ def search(req: SearchRequest, request: Request):
         "model": req.model,
         "model_label": port["label"],
         "text_encoder": res["text_encoder"],
+        "reranker": res["reranker"],
         "k": req.k,
         "coverage": coverage(port),
         "results": results,
-        "latency_ms": {"encode": res["latency_ms"]["encode"], "search": res["latency_ms"]["search"],
-                       "total": round((time.perf_counter() - t0) * 1000, 1)},
+        "latency_ms": {**latency(res), "total": round((time.perf_counter() - t0) * 1000, 1)},
     }
 
 
@@ -53,13 +58,13 @@ def search(req: SearchRequest, request: Request):
 def compare(req: CompareRequest, request: Request):
     t0 = time.perf_counter()
     columns = []
-    for code, port, res, err in get_service(request).compare(req.query, req.models, req.k, req.split):
+    for code, port, res, err in get_service(request).compare(req.query, req.models, req.k, req.split, req.rerank):
         columns.append({
             "model": code,
             "model_label": port["label"],
             "coverage": coverage(port),
             "results": to_results(res) if res else [],
-            "latency_ms": {"encode": res["latency_ms"]["encode"], "search": res["latency_ms"]["search"]} if res else None,
+            "latency_ms": latency(res) if res else None,
             "error": {"code": err.code, "message": err.message, "details": err.details} if err else None,
         })
     return {"request_id": request_id(request), "query": req.query, "k": req.k, "columns": columns,

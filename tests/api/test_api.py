@@ -92,7 +92,36 @@ def test_search_each_searchable_model(client, model, n_total):
         assert x["image_url"] == f"/api/images/{x['image_id']}"
         assert x["thumb_url"] == f"/api/images/{x['image_id']}/thumb"
         assert "file_name" not in x
-    assert set(body["latency_ms"]) == {"encode", "search", "total"}
+    assert set(body["latency_ms"]) == {"encode", "search", "rerank", "total"}
+    assert body["reranker"] == "hash"
+    assert all(x["rerank_score"] is not None and x["score"] == x["rerank_score"] for x in res)
+
+
+def test_multi_caption_finds_image_by_second_caption(client):
+    # ALT[10] chỉ có trong caption thứ 2 của ảnh 10 (vit_trf có 2 caption / ảnh)
+    body = client.post("/api/search", json={"query": "động vật bốn chân phi nước đại", "model": "vit_trf", "k": 1,
+                                            "rerank": False}).json()
+    top = body["results"][0]
+    assert top["image_id"] == 10 and top["caption"] == "con ngựa chạy trên cánh đồng"
+    assert body["reranker"] is None and top["rerank_score"] is None
+    assert top["matched_caption"] == "động vật bốn chân phi nước đại"
+    assert top["score"] == top["dense_score"] and body["latency_ms"]["rerank"] < 50
+
+
+def test_rerank_reports_matched_caption(client):
+    body = client.post("/api/search", json={"query": "động vật bốn chân phi nước đại", "model": "vit_trf",
+                                            "k": 3}).json()
+    top = body["results"][0]
+    assert body["reranker"] == "hash" and top["image_id"] == 10
+    assert top["matched_caption"] == "động vật bốn chân phi nước đại"
+    assert [x["rerank_score"] for x in body["results"]] == sorted((x["rerank_score"] for x in body["results"]),
+                                                                  reverse=True)
+
+
+def test_rerank_off_on_server_cannot_be_enabled_by_request(make_client):
+    c = make_client(reranker=None)
+    body = c.post("/api/search", json={"query": "con chó", "model": "human", "k": 3, "rerank": True}).json()
+    assert body["reranker"] is None and all(x["rerank_score"] is None for x in body["results"])
 
 
 def test_search_finds_right_image(client):
@@ -144,7 +173,7 @@ def test_compare_keeps_order_and_isolates_not_ready_column(client):
     by = {c["model"]: c for c in cols}
     for m, n in [("vit_trf", 3), ("human", 4)]:
         assert by[m]["error"] is None and len(by[m]["results"]) == n
-        assert set(by[m]["latency_ms"]) == {"encode", "search"}
+        assert set(by[m]["latency_ms"]) == {"encode", "search", "rerank"}
         assert by[m]["results"][0]["thumb_url"].endswith("/thumb")
     for m, state in [("qwen", "indexing"), ("cnn_lstm", "closed")]:
         assert by[m]["results"] == [] and by[m]["latency_ms"] is None

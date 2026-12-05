@@ -1,4 +1,7 @@
-"""Corpus caption của mỗi mô hình: captions/<model>.jsonl, mỗi dòng {"image_id", "file_name", "caption"}.
+"""Corpus caption của mỗi mô hình: captions/<model>.jsonl, mỗi dòng {"image_id", "file_name", "caption"[, "captions"]}.
+    caption    câu ứng dụng hiển thị (top-1)
+    captions   tuỳ chọn: n-best khác nhau, captions[0] == caption (retrieval.caption_corpus --n_captions).
+               Có thì mỗi ảnh nhiều vector trong DB, điểm của ảnh = câu khớp truy vấn nhất (MaxSim).
 
     python -m retrieval.captions import predictions.json --model cnn_lstm      # file Output của notebook Kaggle của A
     python -m retrieval.captions import checkpoints/vit_s2/pred_test_beam3.json --model vit_trf
@@ -60,11 +63,23 @@ def corpus_path(model, captions_dir=CAPTIONS_DIR):
 
 
 def read_corpus(path):
+    """Mỗi image_id 1 dòng; trùng image_id (caption_corpus ghi nối thêm khi sinh lại n-best) thì dòng sau thắng."""
     path = Path(path)
     if not path.exists():
         return []
+    rows = {}
     with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+        for line in f:
+            if line.strip():
+                r = json.loads(line)
+                rows[r["image_id"]] = r
+    return list(rows.values())
+
+
+def row_captions(r):
+    """Mọi caption dùng để tìm của 1 dòng corpus, câu hiển thị đứng đầu."""
+    caps = [c for c in (r.get("captions") or []) if c]
+    return caps if caps else [r["caption"]]
 
 
 def write_corpus(path, rows):
@@ -107,12 +122,18 @@ def to_rows(caps, images):
 def cmd_import(a):
     images = load_images(a.data_dir)
     out = corpus_path(a.model, a.captions_dir)
-    caps = {} if a.replace else {r["image_id"]: r["caption"] for r in read_corpus(out)}
+    old = {} if a.replace else {r["image_id"]: r for r in read_corpus(out)}
+    caps = {i: r["caption"] for i, r in old.items()}
     for p in a.files:
         new = parse_predictions(p, images)
         print(f"  {p}: {len(new)} caption")
         caps.update(new)
-    write_corpus(out, to_rows(caps, images))
+    rows = to_rows(caps, images)
+    for r in rows:                     # caption không đổi -> giữ n-best đã sinh ("captions")
+        prev = old.get(r["image_id"])
+        if prev and prev.get("captions") and prev["caption"] == r["caption"]:
+            r["captions"] = prev["captions"]
+    write_corpus(out, rows)
     print(f"{len(caps)} ảnh -> {out}")
 
 

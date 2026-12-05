@@ -174,6 +174,11 @@ export interface components {
             encode: number;
             /** Search */
             search: number;
+            /**
+             * Rerank
+             * @default 0
+             */
+            rerank: number;
         };
         /**
          * CompareRequest
@@ -203,6 +208,11 @@ export interface components {
             k: number;
             /** Split */
             split?: ("train" | "val" | "test") | null;
+            /**
+             * Rerank
+             * @description false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server (server không cấu hình reranker thì không rerank)
+             */
+            rerank?: boolean | null;
         };
         /** CompareResponse */
         CompareResponse: {
@@ -341,6 +351,11 @@ export interface components {
             encode: number;
             /** Search */
             search: number;
+            /**
+             * Rerank
+             * @default 0
+             */
+            rerank: number;
             /** Total */
             total: number;
         };
@@ -370,6 +385,11 @@ export interface components {
              * @description chỉ tìm trong 1 split; null = toàn bộ kho
              */
             split?: ("train" | "val" | "test") | null;
+            /**
+             * Rerank
+             * @description false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server (server không cấu hình reranker thì không rerank)
+             */
+            rerank?: boolean | null;
         };
         /** SearchResponse */
         SearchResponse: {
@@ -383,6 +403,11 @@ export interface components {
             model_label: string;
             /** Text Encoder */
             text_encoder: string;
+            /**
+             * Reranker
+             * @description cross-encoder đã dùng; null = không rerank
+             */
+            reranker?: string | null;
             /** K */
             k: number;
             /** Coverage */
@@ -399,14 +424,29 @@ export interface components {
             image_id: number;
             /**
              * Score
-             * @description cosine giữa câu truy vấn và caption; chỉ so được trong cùng 1 model
+             * @description điểm xếp hạng: rerank_score nếu có rerank, không thì dense_score; chỉ so được trong cùng 1 model
              */
             score: number;
+            /**
+             * Dense Score
+             * @description cosine giữa câu truy vấn và caption khớp nhất của ảnh
+             */
+            dense_score: number;
+            /**
+             * Rerank Score
+             * @description điểm cross-encoder (0..1); null khi không rerank
+             */
+            rerank_score?: number | null;
             /**
              * Caption
              * @description caption model này sinh cho ảnh
              */
             caption: string;
+            /**
+             * Matched Caption
+             * @description caption khớp truy vấn nhất (ảnh có nhiều caption); null khi ảnh chỉ có 1 caption
+             */
+            matched_caption?: string | null;
             /** Split */
             split: string;
             /** Source */

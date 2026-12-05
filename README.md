@@ -41,6 +41,7 @@ retrieval/                  # tìm ảnh bằng câu tiếng Việt (mục 5)
   captions.py               # corpus caption captions/<mã>.jsonl: nhập file dự đoán, baseline câu người viết
   caption_corpus.py         # [GPU] sinh caption cho toàn bộ ảnh bằng 1 mô hình
   text_encoder.py           # chuẩn hoá câu + text encoder (sentence-transformers / hash)
+  reranker.py               # cross-encoder xếp lại top ứng viên lúc tìm (bge-reranker-v2-m3 / hash)
   store.py                  # vector DB Qdrant: mỗi (mô hình, text encoder) 1 collection
   index.py                  # nhúng theo lô vào DB, chạy tiếp được khi bị ngắt
   restore.py                # nạp vector_db.zip dựng sẵn vào DB local / Qdrant server, không nhúng lại
@@ -172,6 +173,7 @@ Cách làm "caption rồi so chữ": mỗi mô hình sinh 1 caption cho mỗi �
 python -m retrieval.captions human                                    # câu người viết đầu tiên của mỗi ảnh (cận trên)
 python -m retrieval.captions import checkpoints/vit_s2/test/pred_test_beam3.json --model vit_trf   # dự đoán có sẵn (chỉ test)
 python -m retrieval.caption_corpus --model vit_trf --ckpt checkpoints/vit_s2/best.pt               # [GPU] toàn bộ 8.174 ảnh
+python -m retrieval.caption_corpus --model vit_trf --ckpt checkpoints/vit_s2/best.pt --n_captions 5  # [GPU] thêm n-best (xem dưới)
 python -m retrieval.captions stats                                    # số ảnh đã có caption theo split
 
 # 2. Nhúng + ghi vào vector DB (./vector_db, Qdrant local); bị ngắt thì chạy lại đúng lệnh
@@ -181,20 +183,37 @@ python -m retrieval.index --model human vit_trf
 python -m retrieval.registry
 python -m retrieval.search "hai con chó chạy trên bãi biển" --model vit_trf --k 5
 python -m retrieval.evaluate --models human vit_trf                  # -> results/retrieval_test.json + .md
+python -m retrieval.evaluate --models vit_trf --reranker BAAI/bge-reranker-v2-m3   # chấm cả bước rerank
 ```
+
+**Hai cách tăng chất lượng tìm (bật được độc lập):**
+
+- **n-best caption**: `caption_corpus --n_captions 5` lưu thêm `"captions"` (5 câu khác nhau từ beam search, câu đầu
+  giữ nguyên caption hiển thị). `retrieval.index --recreate` khi đó tạo collection multivector: mỗi caption 1 vector,
+  điểm của ảnh là cosine với caption khớp nhất (MaxSim). Ảnh được tả theo nhiều cách hơn, và các ảnh trùng caption top-1
+  vẫn tách được nhau. Qwen không có n-best nên vẫn 1 câu / ảnh.
+- **Rerank** (mặc định TẮT): tìm vector lấy top 50 ứng viên, cross-encoder (vd `BAAI/bge-reranker-v2-m3`) đọc cùng lúc
+  câu truy vấn và từng caption rồi xếp lại. Đo trên test, nó làm **giảm** recall ở mọi model (vit_trf R@10 47.0 → 41.5)
+  và thêm ~100 ms: cross-encoder chấm "câu hỏi ↔ đoạn trả lời", không hợp với so 2 câu tả ảnh; bge-m3 làm tốt hơn.
+  Giữ lại để thử reranker khác: `VIC_RERANKER=<tên>` (+ `VIC_RERANK_TOP`), request tắt riêng bằng `"rerank": false`;
+  chạy offline thì tải trước bằng `retrieval.restore --fetch_encoder --reranker <tên>`. Kết quả luôn có `dense_score`,
+  `rerank_score`, `matched_caption` (2 trường sau null khi không rerank).
 
 ```python
 from retrieval.search import Retriever
 r = Retriever("vector_db")            # hoặc Retriever(url="http://localhost:6333") khi chạy Qdrant server
 r.ports()                             # mọi cổng + trạng thái closed / indexing / partial / open (cho dropdown)
 r.search("một người đàn ông đi xe máy trên phố", model="vit_trf", k=10)
-# {"query", "model", "text_encoder", "k", "results": [{"rank", "image_id", "file_name", "score", "caption",
-#   "split", "source"}], "latency_ms": {"encode", "search", "total"}}
+# {"query", "model", "text_encoder", "reranker", "k", "results": [{"rank", "image_id", "file_name", "score",
+#   "dense_score", "rerank_score", "caption", "matched_caption", "split", "source"}],
+#   "latency_ms": {"encode", "search", "rerank", "total"}}
+r = Retriever("vector_db", reranker="BAAI/bge-reranker-v2-m3")   # bật rerank (mặc định tắt); r.search(..., rerank=False)
 ```
 
 - Chạy thử offline, không tải model nào: thêm `--text_encoder hash` vào `index` / `evaluate`.
 - Mã mô hình phải có trong `PORTS` (`retrieval/registry.py`), gõ nhầm (vd `vit-trf`) sẽ bị từ chối. Cổng chỉ phủ một phần ảnh (vd chỉ nhập dự đoán test) có trạng thái `partial`, vẫn tìm được.
 - Qdrant local chỉ cho **một** process mở thư mục DB: đang chạy API thì dừng API rồi mới index, hoặc dùng Qdrant server.
+  Ở chế độ local, lần tìm đầu nạp cả collection vào RAM (~170 MB / collection 5 caption × 8k ảnh) rồi tìm bằng numpy.
 - `qdrant-client` cố định 1.20.0: DB local lưu dạng pickle nên máy dựng DB và máy đọc DB phải cùng version.
 - Khi tầng model của A có module `model.registry`, retrieval tự dùng nó; chưa có thì dùng adapter tạm chạy code trong repo. Kiểm tra: `python -m retrieval.ports --check --text_encoder hash`.
 

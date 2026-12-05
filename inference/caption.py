@@ -54,15 +54,7 @@ class CaptionModel:
             raise ValueError(f"length_mode phải là {list(LENGTH_MODES)}")
         if num_candidates not in (1, 3):
             raise ValueError("num_candidates phải là 1 hoặc 3")
-        x = self.transform(image.convert("RGB"))[None].to(self.device)
-        k = max(self.beam_size, num_candidates)
-        outs = self.model.beam_search(x, Vocab.BOS_ID, Vocab.EOS_ID, beam_size=k, num_return=k,
-                                      rep_penalty=self.rep_penalty, no_penalty_ids=self.no_penalty_ids,
-                                      end_ids=self.end_ids,
-                                      **LENGTH_MODES[length_mode])
-        # chỉ giữ câu đầu tiên (dữ liệu train toàn câu đơn)
-        raw = [{"text": self.vocab.decode(ids).split(". ")[0], "confidence": conf} for ids, _, conf in outs]
-        caps, low = postprocess(raw)
+        caps, low = self._decode(image, length_mode, max(self.beam_size, num_candidates))
         return {
             "request_id": uuid.uuid4().hex,
             "model_version": self.version,
@@ -70,6 +62,33 @@ class CaptionModel:
             "low_confidence": low,
             "latency_ms": round((time.perf_counter() - t0) * 1000),
         }
+
+
+    def _decode(self, image, length_mode, k):
+        """Beam k, trả k câu (đã hậu xử lý, tốt nhất trước) + cờ tin cậy thấp."""
+        x = self.transform(image.convert("RGB"))[None].to(self.device)
+        outs = self.model.beam_search(x, Vocab.BOS_ID, Vocab.EOS_ID, beam_size=k, num_return=k,
+                                      rep_penalty=self.rep_penalty, no_penalty_ids=self.no_penalty_ids,
+                                      end_ids=self.end_ids,
+                                      **LENGTH_MODES[length_mode])
+        # chỉ giữ câu đầu tiên (dữ liệu train toàn câu đơn)
+        raw = [{"text": self.vocab.decode(ids).split(". ")[0], "confidence": conf} for ids, _, conf in outs]
+        return postprocess(raw)
+
+    @torch.no_grad()
+    def captions(self, image, length_mode="short", n=5):
+        """n-best khác nhau cho tìm kiếm (retrieval.caption_corpus --n_captions): câu đầu = đúng caption() với
+        beam_size đã chọn (caption ứng dụng hiển thị), các câu sau lấy từ beam max(beam_size, 2n) (beam rộng hơn -> nhiều câu khác nhau hơn), bỏ câu trùng."""
+        first, _ = self._decode(image, length_mode, self.beam_size)
+        texts = [c["text"] for c in first[:1]]
+        if n > 1:
+            more, _ = self._decode(image, length_mode, max(self.beam_size, 2 * n))
+            for c in more:
+                if len(texts) >= n:
+                    break
+                if c["text"].lower() not in {t.lower() for t in texts}:
+                    texts.append(c["text"])
+        return texts
 
 
 # tên cũ, giữ để code đang gọi không bị lỗi

@@ -10,10 +10,15 @@
     VIC_DEFAULT_MODEL   model chọn sẵn trên giao diện                        mặc định vit_trf
     VIC_HIDDEN_MODELS   mã cổng ẩn khỏi API, cách nhau bởi dấu phẩy          mặc định trống
     VIC_PORTS_TTL_S     sau bao nhiêu giây đọc lại trạng thái cổng            mặc định 30
+    VIC_RERANKER        cross-encoder xếp lại top ứng viên, vd               mặc định trống = tắt
+                        BAAI/bge-reranker-v2-m3. Đo trên test: làm GIẢM recall (results/retrieval/) nên để tắt.
+                        Bật rồi thì request tắt riêng được bằng "rerank": false
+    VIC_RERANK_TOP      số ứng viên đưa vào reranker                         mặc định 50
 """
 import os
 from dataclasses import dataclass
 
+from retrieval.search import RERANK_TOP
 from retrieval.text_encoder import DEFAULT_TEXT_ENCODER
 
 
@@ -29,6 +34,8 @@ class Settings:
     default_model: str = "vit_trf"
     hidden_models: tuple[str, ...] = ()
     ports_ttl_s: float = 30.0
+    reranker: str | None = None
+    rerank_top: int = RERANK_TOP
 
     @property
     def status_path(self) -> str:
@@ -54,4 +61,6 @@ class Settings:
             default_model=get("DEFAULT_MODEL", d.default_model),
             hidden_models=tuple(m.strip() for m in get("HIDDEN_MODELS", "").split(",") if m.strip()),
             ports_ttl_s=float(get("PORTS_TTL_S", d.ports_ttl_s)),
+            reranker=None if get("RERANKER", "none").lower() in ("none", "off", "0") else get("RERANKER", None),
+            rerank_top=int(get("RERANK_TOP", d.rerank_top)),
         )

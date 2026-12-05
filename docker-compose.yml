@@ -77,7 +77,8 @@ services:
       VIC_STATUS_DIR: /app/vector_db/status
       VIC_DEFAULT_MODEL: ${VIC_DEFAULT_MODEL:-vit_trf}
       VIC_HIDDEN_MODELS: ${VIC_HIDDEN_MODELS:-}
-      HF_HUB_OFFLINE: "1"                    # encoder đã có trong hf_cache (do indexer tải): không cần mạng
+      VIC_RERANKER: ${VIC_RERANKER:-none}    # mặc định tắt (làm giảm recall); bật thì cần chạy restore với --reranker
+      HF_HUB_OFFLINE: "1"                    # encoder đã có trong hf_cache (do indexer / restore tải): không cần mạng
     volumes:
       - ./data/merged_clean:/app/data/merged_clean:ro
       - ./data/thumbs:/app/data/thumbs       # ảnh thu nhỏ; thiếu thì tạo tại chỗ và lưu lại

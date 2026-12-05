@@ -19,7 +19,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException
 
 from api.errors import ApiError, image_not_found, model_not_ready, unavailable, unknown_model
 from retrieval.captions import HUMAN, SPLITS, load_images, load_refs
-from retrieval.ports import get_text_encoder
+from retrieval.ports import get_reranker, get_text_encoder
 from retrieval.registry import PortClosedError, read_status
 from retrieval.search import Retriever
 
@@ -39,7 +39,8 @@ class SearchService:
             self.refs.update(load_refs(settings.data_dir, s))
         self.image_dir = Path(settings.data_dir) / "images"
         self.retriever = retriever or Retriever(settings.db, settings.qdrant_url, settings.text_encoder,
-                                                settings.status_path, len(self.images))
+                                                settings.status_path, len(self.images),
+                                                reranker=settings.reranker, rerank_top=settings.rerank_top)
         self._db_lock = contextlib.nullcontext() if settings.qdrant_url else threading.Lock()
         self._state_lock = threading.Lock()
         self._ports, self._ports_at = None, 0.0
@@ -49,9 +50,17 @@ class SearchService:
 
     # ---------- vòng đời ----------
     def warmup(self):
-        """Đọc trạng thái cổng + tự kiểm tra (nạp encoder của mọi cổng tìm được) -> request đầu không bị chậm."""
+        """Đọc trạng thái cổng + tự kiểm tra (nạp encoder của mọi cổng tìm được, nạp reranker) -> request đầu không
+        bị chậm. Reranker không nạp được thì tắt rerank (vẫn tìm vector bình thường) thay vì hỏng cả API."""
         t = time.perf_counter()
         ports = self.ports(refresh=True)
+        if self.retriever.reranker:
+            try:
+                get_reranker(self.retriever.reranker)
+                log.info("reranker %s, top %d", self.retriever.reranker, self.retriever.rerank_top)
+            except Exception:
+                log.exception("không nạp được reranker %s -> tắt rerank", self.retriever.reranker)
+                self.retriever.reranker = None
         for code, p in ports.items():
             log.info("cổng %-14s %-13s %5d/%-5d %s %s", code, p["state"], p["count"], p["total"],
                      p["text_encoder"] or "-", p["dim"] or "")
@@ -161,7 +170,7 @@ class SearchService:
         return [c for c, p in self.ports().items() if p["searchable"]]
 
     # ---------- tìm kiếm ----------
-    def search(self, query, model, k, split=None):
+    def search(self, query, model, k, split=None, rerank=None):
         """-> (kết quả Retriever.search, thông tin cổng). Lỗi -> ApiError đúng mã ở errors.py."""
         ports = self.ports()
         if model not in ports:
@@ -172,7 +181,8 @@ class SearchService:
             raise model_not_ready(model, p, searchable)
         try:
             with self._db():
-                res = self.retriever.search(query, model, k, split)
+                # server tắt rerank (VIC_RERANKER=none hoặc nạp lỗi) -> không bật được từ request
+                res = self.retriever.search(query, model, k, split, rerank if self.retriever.reranker else False)
         except PortClosedError:                  # cổng vừa đóng / đổi sau lần đọc trạng thái
             p = self.ports(refresh=True)[model]
             raise model_not_ready(model, p, self.searchable())
@@ -183,7 +193,7 @@ class SearchService:
             raise ApiError(422, "VALIDATION_ERROR", str(e))
         return res, p
 
-    def compare(self, query, models, k, split=None):
+    def compare(self, query, models, k, split=None, rerank=None):
         """Cùng 1 câu trên nhiều model -> [(code, cổng, kết quả Retriever.search hoặc None, ApiError hoặc None)].
 
         Mã lạ -> 400 cho cả request. Model chưa sẵn sàng -> lỗi nằm trong cột đó, các cột khác vẫn có kết quả.
@@ -197,7 +207,7 @@ class SearchService:
         out = []
         for code in models:
             try:
-                res, p = self.search(query, code, k, split)
+                res, p = self.search(query, code, k, split, rerank)
                 out.append((code, p, res, None))
             except ApiError as e:
                 if e.status != 409:              # DB mất kết nối, query sai...: hỏng cả request

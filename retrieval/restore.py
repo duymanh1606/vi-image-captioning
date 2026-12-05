@@ -14,7 +14,8 @@ Vì sao cần: nhúng lại 5 model x 8.174 caption bằng bge-m3 mất ~40 phú
 Đích local: giải nén cạnh thư mục đích rồi đổi tên (nguyên tử). API đang mở DB cũ thì bị từ chối thay vì làm hỏng DB.
 Đích server: mỗi collection được upsert theo lô, xoá điểm thừa, ghi file tiến độ <status_dir>/<collection>.json giống
 retrieval.index -> API đang chạy thấy "đang nạp x%" rồi tự mở cổng. Chạy lại bao nhiêu lần cũng được.
---fetch_encoder: tải luôn text encoder vào cache HuggingFace (Docker: app chạy offline, cần encoder có sẵn).
+--fetch_encoder: tải luôn text encoder (và reranker nếu có --reranker, vd BAAI/bge-reranker-v2-m3) vào cache
+HuggingFace (Docker: app chạy offline, cần model có sẵn).
 """
 import argparse
 import hashlib
@@ -30,8 +31,9 @@ from pathlib import Path
 import numpy as np
 
 from retrieval import utf8_stdio
-from retrieval.captions import CAPTIONS_DIR, DATA_DIR, corpus_path, load_images, read_corpus
+from retrieval.captions import CAPTIONS_DIR, DATA_DIR, corpus_path, load_images, read_corpus, row_captions
 from retrieval.registry import PORTS
+from retrieval.reranker import DEFAULT_RERANKER
 from retrieval.store import SEP, VectorStore, parse_collection
 
 MARKER = "restored_from.json"        # trong thư mục DB local: nguồn đã nạp, để lần sau bỏ qua nếu không đổi
@@ -98,12 +100,15 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
         if model not in PORTS:
             errors.append(f"{name}: model {model!r} không có trong PORTS (retrieval/registry.py)")
             continue
-        recs = store.scroll(name, fields=("image_id", "file_name", "split", "caption"), with_vectors=True)
+        multi = store.is_multi(name)
+        recs = store.scroll(name, fields=("image_id", "file_name", "split", "caption", "captions"), with_vectors=True)
         dim = store.dim(name)
-        info = {"collection": name, "model": model, "text_encoder": enc, "dim": dim, "count": len(recs)}
+        info = {"collection": name, "model": model, "text_encoder": enc, "dim": dim, "count": len(recs),
+                "multi": multi}
         infos.append(info)
         errs = []
-        V = np.asarray([p.vector for p in recs], np.float32).reshape(len(recs), -1)
+        vecs = [v for p in recs for v in (p.vector if multi else [p.vector])]     # multivector: mọi vector của mọi ảnh
+        V = np.asarray(vecs, np.float32).reshape(len(vecs), -1)
         if V.shape[1] != dim:
             errs.append(f"vector {V.shape[1]} chiều, collection khai báo {dim}")
         norm = np.linalg.norm(V, axis=1)
@@ -116,8 +121,10 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
                 errs.append(f"{len(bad)} điểm không khớp data/merged_clean (vd image_id {bad[:3]})")
         cpath = corpus_path(model, captions_dir)
         if use_captions and cpath.exists():
-            corpus = {r["image_id"]: r["caption"] for r in read_corpus(cpath)}
-            diff = [p.id for p in recs if corpus.get(p.id) != p.payload.get("caption")]
+            # multivector: so cả n-best; corpus đổi giữa 1 câu và n-best cũng tính là lệch
+            got = (lambda pl: tuple(pl.get("captions") or [])) if multi else (lambda pl: (pl.get("caption"),))
+            corpus = {r["image_id"]: tuple(row_captions(r)) for r in read_corpus(cpath)}
+            diff = [p.id for p in recs if corpus.get(p.id) != got(p.payload)]
             missing = len(set(corpus) - {p.id for p in recs})
             if diff or missing:
                 errs.append(f"lệch {cpath}: {len(diff)} caption khác, {missing} ảnh có trong file nhưng thiếu trong DB"
@@ -162,7 +169,7 @@ def restore_server(src_store, infos, url, status_dir, batch=BATCH):
     try:
         for info in infos:
             name, model = info["collection"], info["model"]
-            dst.ensure(model, info["text_encoder"], info["dim"])
+            dst.ensure(model, info["text_encoder"], info["dim"], multi=info.get("multi", False))
             st = Status(status_dir, name, model=model, text_encoder=info["text_encoder"], dim=info["dim"],
                         source="restore")
             st.write(state="running", total=info["count"], done=0, skipped=0)
@@ -193,8 +200,9 @@ def restore_server(src_store, infos, url, status_dir, batch=BATCH):
         dst.close()
 
 
-def fetch_encoder(name):
-    """Tải đúng các file sentence-transformers cần vào cache HF rồi nạp thử ở chế độ offline.
+def fetch_encoder(name, kind="text encoder"):
+    """Tải đúng các file sentence-transformers cần vào cache HF rồi nạp thử ở chế độ offline (kind: "text encoder"
+    -> get_text_encoder, "reranker" -> get_reranker).
     Không nạp thẳng khi đang online: repo chỉ có pytorch_model.bin (vd bge-m3) thì transformers mở luồng nền tải thêm
     bản model.safetensors (~2,3 GB) và process đứng chờ luồng đó tới khi tải xong."""
     import os
@@ -205,13 +213,16 @@ def fetch_encoder(name):
     files = list_repo_files(name)
     weights = "model.safetensors" if "model.safetensors" in files else "pytorch_model.bin"
     snapshot_download(name, allow_patterns=["*.json", "*.txt", "*.model", "1_Pooling/*", weights])
-    code = ("from retrieval.ports import get_text_encoder; import sys; "
-            f"e = get_text_encoder({name!r}); print(e.dim)")
+    if kind == "reranker":
+        code = f"from retrieval.ports import get_reranker; print(get_reranker({name!r}).score('a', ['a']).shape[0])"
+    else:
+        code = f"from retrieval.ports import get_text_encoder; print(get_text_encoder({name!r}).dim)"
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
                        env={**os.environ, "HF_HUB_OFFLINE": "1"})
     if r.returncode:
         raise SystemExit(f"nạp {name} offline không được:\n{r.stderr[-2000:]}")
-    print(f"text encoder {name}: {r.stdout.split()[-1]} chiều, {weights}, nạp offline được ({time.time() - t:.0f}s)")
+    dim = f"{r.stdout.split()[-1]} chiều, " if kind != "reranker" else ""
+    print(f"{kind} {name}: {dim}{weights}, nạp offline được ({time.time() - t:.0f}s)")
 
 
 def main():
@@ -228,7 +239,9 @@ def main():
     ap.add_argument("--force", action="store_true", help="nạp lại kể cả khi DB local đã nạp đúng nguồn này")
     ap.add_argument("--no_backup", action="store_true", help="xoá DB local cũ thay vì đổi tên .bak-<giờ>")
     ap.add_argument("--fetch_encoder", action="store_true",
-                    help="tải sẵn text encoder của các collection vào cache HuggingFace")
+                    help="tải sẵn text encoder của các collection + reranker vào cache HuggingFace")
+    ap.add_argument("--reranker", default="none",
+                    help=f"reranker tải kèm --fetch_encoder, vd {DEFAULT_RERANKER}; mặc định không tải")
     a = ap.parse_args()
 
     src = Path(a.source)
@@ -270,6 +283,8 @@ def main():
     if a.fetch_encoder:
         for enc in sorted({i["text_encoder"] for i in infos} - {"hash"}):
             fetch_encoder(enc)
+        if a.reranker.lower() not in ("none", "hash"):
+            fetch_encoder(a.reranker, "reranker")
     print("xong. Kiểm tra: python -m retrieval.registry" + (f" --url {a.url}" if a.url else f" --db {a.db}"))
 
 
