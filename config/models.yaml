@@ -1,0 +1,58 @@
+# Danh sách cổng của tầng tìm ảnh: mỗi mô hình captioning là 1 cổng = 1 collection trong vector DB.
+# Đọc bằng retrieval/settings.py -> retrieval.registry.PORTS. Thứ tự ở đây = thứ tự trên giao diện.
+#
+# code      mã dùng trong tên collection, captions/<code>.jsonl, tham số "model" của API.
+#           Chỉ a-z 0-9 _ -, không chứa "__". Mã không có ở đây bị từ chối ở import / index / search.
+# label     tên hiển thị trên giao diện
+# pipeline  true = `python -m pipeline` kiểm tra caption + chấm điểm model này (mặc định của --models)
+# kind      caption (mặc định): vector = caption model sinh, nhúng bằng text encoder
+#           image: vector = chính ảnh, nhúng bằng encoder ảnh-chữ (config/app.yaml retrieval.image_encoder, SigLIP 2);
+#                  không cần caption, nhúng bằng `python -m retrieval.index --model <code>`; dùng cho cả tìm bằng ảnh
+# fuse      (tuỳ chọn) cổng GHÉP: không có collection riêng, gộp kết quả của các cổng trong `models` (retrieval/fusion.py)
+#             models      >= 2 cổng thường ở trên
+#             weights     trọng số từng cổng (mặc định 1)
+#             candidates  số ứng viên lấy từ mỗi cổng trước khi gộp
+#
+# Thêm mô hình mới: thêm 1 mục ở đây, rồi
+#   python -m retrieval.captions import <file dự đoán> --model <code>   (hoặc retrieval.caption_corpus trên GPU)
+#   python -m retrieval.index --model <code>
+
+ports:
+  - code: human
+    label: Caption người viết (tham chiếu)
+    pipeline: true
+  - code: cnn_lstm
+    label: CNN + LSTM attention
+    pipeline: true
+  - code: cnn_trf
+    label: CNN + Transformer
+    pipeline: true
+  - code: vit_trf
+    label: ViT (CLIP) + Transformer
+    pipeline: true
+  - code: qwen
+    label: Qwen3.5 + LoRA
+    pipeline: true
+  - code: qwen_zeroshot
+    label: Qwen3.5 (zero-shot)
+    pipeline: false
+  # chọn trên val, chấm 1 lần trên test: R@10 57,6 (vit_trf 47,0, qwen 49,9), MRR 33,0 (qwen 30,7)
+  - code: fusion
+    label: Kết hợp ViT + Qwen
+    pipeline: true
+    fuse:
+      models: [vit_trf, qwen]
+      candidates: 50
+  # zero-shot, không huấn luyện: val R@10 40,9, MRR 24,9 (ngang fusion ở trên)
+  - code: image
+    label: SigLIP 2 (so thẳng với ảnh)
+    pipeline: true
+    kind: image
+  # caption + ảnh. Chọn trên val (results/retrieval/hybrid_val.md): trọng số ảnh 1,5
+  - code: hybrid
+    label: Kết hợp caption + ảnh
+    pipeline: true
+    fuse:
+      models: [vit_trf, qwen, image]
+      weights: {image: 4}        # chọn trên val với encoder đã tinh chỉnh (results/retrieval/image_val.md)
+      candidates: 50

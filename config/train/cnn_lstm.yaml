@@ -1,0 +1,10 @@
+# Baseline CNN + LSTM attention.
+#   python -m training.train --config config/train/cnn_lstm.yaml
+# Mọi khoá = tham số của training.train (bỏ "--"); tham số gõ trên dòng lệnh ghi đè file này.
+arch: cnn_lstm
+encoder: resnet101
+data_dir: storage/datasets/merged_clean
+out_dir: storage/models/checkpoints/cnn_lstm
+epochs: 15
+batch_size: 32
+lr: 3.0e-4
