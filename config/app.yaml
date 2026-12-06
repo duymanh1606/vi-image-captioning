@@ -12,7 +12,7 @@ api:
   data_dir: null                          # VIC_DATA_DIR       null = <storage>/datasets/merged_clean
   thumb_dir: null                         # VIC_THUMB_DIR      null = <storage>/cache/thumbs
   web_dir: web/dist                       # VIC_WEB_DIR        bản build giao diện; không có thì chỉ chạy API
-  default_model: hybrid                   # VIC_DEFAULT_MODEL  model chọn sẵn trên giao diện (hybrid: tốt nhất trên test)
+  default_model: vit_trf                  # VIC_DEFAULT_MODEL  model chọn sẵn trên giao diện
   hidden_models: []                       # VIC_HIDDEN_MODELS  mã model ẩn khỏi API (env: cách nhau bởi dấu phẩy)
   ports_ttl_s: 30                         # VIC_PORTS_TTL_S    sau bao nhiêu giây đọc lại trạng thái model
   reranker: null                          # VIC_RERANKER       vd BAAI/bge-reranker-v2-m3; null = tắt (đo trên test:
@@ -24,7 +24,6 @@ limits:
   compare_max_k: 20                       # số ảnh tối đa mỗi cột (POST /api/search/compare)
   compare_max_models: 6                   # số model tối đa khi so sánh
   query_max_len: 200                      # độ dài câu truy vấn tối đa (ký tự)
-  image_max_mb: 8                         # ảnh tải lên ở POST /api/search/image
 
 # Giao diện web (GET /api/config). Đổi ở đây không cần build lại web.
 ui:
@@ -45,14 +44,6 @@ retrieval:
   reranker: BAAI/bge-reranker-v2-m3       # cross-encoder dùng khi bật rerank mà không chỉ định tên
   rerank_top: 50                          # VIC_RERANK_TOP     số ứng viên đưa vào reranker
   max_k: 100                              # k tối đa khi gọi thẳng Retriever / CLI retrieval.search
-  accent_restore: true                    # câu gõ KHÔNG dấu -> tự thêm dấu trước khi tìm (retrieval/accents.py);
-                                          # request tắt riêng bằng "restore_accents": false
-  image_encoder: storage/models/checkpoints/siglip2_vi   # encoder ảnh-chữ của cổng kind: image (models.yaml) và tìm bằng ảnh:
-                                          # SigLIP 2 base, phần chữ tinh chỉnh trên caption tiếng Việt (training/finetune_siglip.py).
-                                          # Bản gốc: google/siglip2-base-patch16-256. Đổi encoder = nhúng lại:
-                                          # python -m retrieval.index --model image (collection riêng theo tên encoder)
-  dedupe: true                            # gộp ảnh gần trùng trong kết quả (request tắt riêng bằng "dedupe": false)
-  dedupe_threshold: 0.97                  # cosine vector ảnh (cổng ảnh) > ngưỡng = cùng ảnh / chụp liên tiếp cùng cảnh
   stale_s: 600                            # file tiến độ "running" không cập nhật quá ngần này giây = tiến trình index đã chết
   total_images_fallback: 8174             # tổng số ảnh khi không đọc được dataset (bình thường đếm từ data_dir)
 

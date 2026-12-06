@@ -3,10 +3,18 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-MAX_K = 50
-COMPARE_MAX_K = 20
-COMPARE_MAX_MODELS = 6
-QUERY_MAX_LEN = 200
+from retrieval import settings
+
+# giới hạn request + mặc định của giao diện: config/app.yaml (mục limits, ui)
+_L, _U = settings.section("limits"), settings.section("ui")
+MAX_K = int(_L.get("max_k", 50))
+COMPARE_MAX_K = int(_L.get("compare_max_k", 20))
+COMPARE_MAX_MODELS = int(_L.get("compare_max_models", 6))
+QUERY_MAX_LEN = int(_L.get("query_max_len", 200))
+SEARCH_K = min(int(_U.get("search_k", 12)), MAX_K)
+COMPARE_K = min(int(_U.get("compare_k", 8)), COMPARE_MAX_K)
+MODELS_POLL_MS = int(_U.get("models_poll_ms", 30_000))
+EXAMPLES = [str(q) for q in _U.get("examples") or []]
 
 Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUERY_MAX_LEN)]
 Split = Literal["train", "val", "test"]
@@ -65,6 +73,18 @@ class ModelsResponse(_Model):
     models: list[ModelInfo]
 
 
+# ---------- cấu hình cho giao diện ----------
+class UiConfig(_Model):
+    search_k: int = Field(description="số ảnh mỗi lần tìm ở trang Tìm kiếm (config/app.yaml ui.search_k)")
+    compare_k: int = Field(description="số ảnh mỗi cột ở trang So sánh")
+    max_k: int = Field(description="k tối đa của POST /api/search")
+    compare_max_k: int = Field(description="k tối đa của POST /api/search/compare")
+    compare_max_models: int = Field(description="số model tối đa khi so sánh")
+    query_max_len: int = Field(description="độ dài câu truy vấn tối đa")
+    models_poll_ms: int = Field(description="chu kỳ hỏi lại GET /api/models khi có model đang nạp")
+    examples: list[str] = Field(description="câu mẫu hiện khi chưa nhập gì")
+
+
 # ---------- tìm kiếm ----------
 class SearchRequest(_Model):
     model_config = ConfigDict(protected_namespaces=(), extra="forbid", json_schema_extra={
@@ -72,7 +92,7 @@ class SearchRequest(_Model):
 
     query: Query
     model: str = Field(description="mã model, lấy từ GET /api/models")
-    k: int = Field(12, ge=1, le=MAX_K)
+    k: int = Field(SEARCH_K, ge=1, le=MAX_K)
     split: Split | None = Field(None, description="chỉ tìm trong 1 split; null = toàn bộ kho")
     rerank: bool | None = Field(None, description="false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server "
                                                  "(server không cấu hình reranker thì không rerank)")
@@ -123,7 +143,7 @@ class CompareRequest(_Model):
     query: Query
     models: list[str] = Field(default_factory=list, max_length=COMPARE_MAX_MODELS,
                               description="1–6 mã khác nhau, giữ thứ tự cột; bỏ trống = mọi model tìm được, trừ tham chiếu")
-    k: int = Field(8, ge=1, le=COMPARE_MAX_K)
+    k: int = Field(COMPARE_K, ge=1, le=COMPARE_MAX_K)
     split: Split | None = None
     rerank: bool | None = Field(None, description="false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server "
                                                  "(server không cấu hình reranker thì không rerank)")

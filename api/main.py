@@ -13,7 +13,7 @@ from fastapi import FastAPI
 
 from api import errors, middleware, web
 from api.config import Settings
-from api.routes import health, images, models, search
+from api.routes import config, health, images, models, search
 from api.service import SearchService
 
 log = logging.getLogger("api")
@@ -60,7 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.service = None
     middleware.install(app)
     errors.install(app)
-    for r in (health, models, search, images):
+    for r in (health, config, models, search, images):
         app.include_router(r.router)
     web.install(app, settings.web_dir)              # sau cùng: route bắt mọi đường dẫn không phải /api
     return app

@@ -11,6 +11,7 @@ export type CompareResponse = Schemas["CompareResponse"];
 export type CompareColumn = Schemas["CompareColumn"];
 export type ImageMeta = Schemas["ImageMeta"];
 export type ErrorInfo = Schemas["ErrorInfo"];
+export type UiConfig = Schemas["UiConfig"];
 export type Split = NonNullable<Schemas["SearchRequest"]["split"]>;
 
 /** Lỗi thống nhất (docs/PLAN_C_api.md mục 3.5). status 0 = không tới được máy chủ. */
@@ -53,6 +54,8 @@ async function unwrap<T>(call: Promise<Result<T>>): Promise<T> {
 }
 
 export const fetchModels = (signal?: AbortSignal) => unwrap(api.GET("/api/models", { signal }));
+
+export const fetchUiConfig = (signal?: AbortSignal) => unwrap(api.GET("/api/config", { signal }));
 
 export const searchImages = (
   body: { query: string; model: string; k: number; split?: Split | null },

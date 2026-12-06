@@ -14,8 +14,10 @@ from pathlib import Path
 
 from PIL import Image
 
-THUMB_SIZE = 256
-THUMB_QUALITY = 80
+from retrieval import settings
+
+THUMB_SIZE = int(settings.section("thumbnails").get("size", 256))          # config/app.yaml
+THUMB_QUALITY = int(settings.section("thumbnails").get("quality", 80))
 
 
 def thumb_path(thumb_dir, image_id) -> Path:

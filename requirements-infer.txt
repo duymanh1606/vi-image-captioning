@@ -20,3 +20,4 @@ pycocoevalcap
 peft>=0.21           # adapter exports/qwen35_2b_lora lưu bằng peft 0.21.2
 accelerate           # device_map khi nạp model
 bitsandbytes         # chỉ cần cho --load_in_4bit (GPU NVIDIA)
+pyyaml               # config/*.yaml (retrieval/settings.py, dùng chung mọi script)

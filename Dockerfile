@@ -29,6 +29,7 @@ RUN useradd --create-home --uid 1000 app \
  && chown -R app:app /hf /app
 COPY --chown=app:app api/ api/
 COPY --chown=app:app retrieval/ retrieval/
+COPY --chown=app:app config/ config/
 COPY --chown=app:app --from=web /web/dist web/dist
 
 USER app

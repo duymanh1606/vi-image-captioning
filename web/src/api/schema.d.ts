@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông số cho giao diện
+         * @description Đọc từ config/app.yaml (mục ui, limits). Không cần chờ warm-up.
+         */
+        get: operations["ui_config_api_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/models": {
         parameters: {
             query?: never;
@@ -456,6 +476,49 @@ export interface components {
             /** Thumb Url */
             thumb_url: string;
         };
+        /** UiConfig */
+        UiConfig: {
+            /**
+             * Search K
+             * @description số ảnh mỗi lần tìm ở trang Tìm kiếm (config/app.yaml ui.search_k)
+             */
+            search_k: number;
+            /**
+             * Compare K
+             * @description số ảnh mỗi cột ở trang So sánh
+             */
+            compare_k: number;
+            /**
+             * Max K
+             * @description k tối đa của POST /api/search
+             */
+            max_k: number;
+            /**
+             * Compare Max K
+             * @description k tối đa của POST /api/search/compare
+             */
+            compare_max_k: number;
+            /**
+             * Compare Max Models
+             * @description số model tối đa khi so sánh
+             */
+            compare_max_models: number;
+            /**
+             * Query Max Len
+             * @description độ dài câu truy vấn tối đa
+             */
+            query_max_len: number;
+            /**
+             * Models Poll Ms
+             * @description chu kỳ hỏi lại GET /api/models khi có model đang nạp
+             */
+            models_poll_ms: number;
+            /**
+             * Examples
+             * @description câu mẫu hiện khi chưa nhập gì
+             */
+            examples: string[];
+        };
     };
     responses: never;
     parameters: never;
@@ -510,6 +573,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ui_config_api_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiConfig"];
                 };
             };
         };

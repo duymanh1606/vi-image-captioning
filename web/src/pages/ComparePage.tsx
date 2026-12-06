@@ -8,7 +8,7 @@ import { ImageViewer, type ViewerItem } from "../components/ImageViewer";
 import { Notice } from "../components/Layout";
 import { ModelToggles } from "../components/ModelPicker";
 import { SearchBar } from "../components/SearchBar";
-import { COMPARE_K, COMPARE_MAX_MODELS, useCompare, useModels } from "../hooks/queries";
+import { useCompare, useModels, useUiConfig } from "../hooks/queries";
 import { fmtMs } from "../lib/format";
 import { parseSplit, withParams } from "../lib/url";
 
@@ -18,6 +18,8 @@ export function ComparePage() {
   const q = (params.get("q") ?? "").trim();
   const split = parseSplit(params.get("split"));
   const models = useModels();
+  const { ui } = useUiConfig();
+  const maxModels = ui.compare_max_models;
   const list = useMemo(() => models.data?.models ?? [], [models.data]);
   const byCode = useMemo(() => new Map(list.map((m) => [m.code, m])), [list]);
 
@@ -29,22 +31,22 @@ export function ComparePage() {
   );
   const selected = useMemo(() => {
     if (!models.data) return [];
-    if (requested == null) return list.filter((m) => m.searchable && !m.reference).map((m) => m.code).slice(0, COMPARE_MAX_MODELS);
-    return requested.filter((c) => byCode.has(c)).slice(0, COMPARE_MAX_MODELS);
-  }, [models.data, requested, list, byCode]);
+    if (requested == null) return list.filter((m) => m.searchable && !m.reference).map((m) => m.code).slice(0, maxModels);
+    return requested.filter((c) => byCode.has(c)).slice(0, maxModels);
+  }, [models.data, requested, list, byCode, maxModels]);
 
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     if (!models.data || requested == null) return;
     const unknown = requested.filter((c) => !byCode.has(c));
-    const extra = requested.filter((c) => byCode.has(c)).length > COMPARE_MAX_MODELS;
+    const extra = requested.filter((c) => byCode.has(c)).length > maxModels;
     if (!unknown.length && !extra) return;
     const msgs = [];
     if (unknown.length) msgs.push(`Bỏ qua model không tồn tại: ${unknown.join(", ")}.`);
-    if (extra) msgs.push(`Chỉ so sánh tối đa ${COMPARE_MAX_MODELS} model.`);
+    if (extra) msgs.push(`Chỉ so sánh tối đa ${maxModels} model.`);
     setNotice(msgs.join(" "));
     setParams((p) => withParams(p, { models: selected.join(",") }), { replace: true });
-  }, [models.data, requested, byCode, selected, setParams]);
+  }, [models.data, requested, byCode, selected, setParams, maxModels]);
 
   const compare = useCompare(q, selected, split);
   const data = compare.data;
@@ -67,7 +69,7 @@ export function ComparePage() {
         ) : models.isPending ? (
           <p className="text-sm text-stone-500">Đang tải danh sách model…</p>
         ) : (
-          <ModelToggles models={list} selected={selected} onChange={setSelected} max={COMPARE_MAX_MODELS} />
+          <ModelToggles models={list} selected={selected} onChange={setSelected} max={maxModels} />
         )}
       </div>
 
@@ -89,7 +91,7 @@ export function ComparePage() {
               </>
             ) : null}
             <span className="rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white">●n</span> = ảnh nằm trong
-            top-{COMPARE_K} của n model; rê chuột vào ảnh để thấy nó ở các cột khác. Điểm chỉ so trong cùng một cột,
+            top-{ui.compare_k} của n model; rê chuột vào ảnh để thấy nó ở các cột khác. Điểm chỉ so trong cùng một cột,
             không so điểm giữa các model.
           </p>
           <div className="-mx-4 overflow-x-auto px-4 pb-3">
@@ -101,7 +103,7 @@ export function ComparePage() {
                   info={byCode.get(code)}
                   column={columns.get(code)}
                   loading={compare.isPending || (compare.isFetching && !columns.has(code))}
-                  k={COMPARE_K}
+                  k={ui.compare_k}
                   shared={shared}
                   hovered={hovered}
                   onHover={setHovered}

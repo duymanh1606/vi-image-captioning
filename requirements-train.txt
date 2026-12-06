@@ -4,3 +4,4 @@ torchvision
 transformers>=4.46   # CLIP ViT encoder
 pycocoevalcap        # BLEU / CIDEr
 pillow
+pyyaml          # training.train --config config/train/*.yaml

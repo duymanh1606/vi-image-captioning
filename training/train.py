@@ -14,6 +14,10 @@ Chấm trên test bằng beam search + xuất kết quả cho A (kiến trúc t�
     python -m training.train --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/vit_s2 \
         --init storage/models/checkpoints/vit_s2/best.pt --eval_only --split test --beam 3
 Bị ngắt giữa chừng (Colab): chạy lại đúng lệnh cũ, thêm --resume <out_dir>/last.pt
+
+Bộ tham số dựng sẵn ở config/train/*.yaml (khoá = tên tham số, bỏ "--"); gõ thêm tham số trên dòng lệnh để ghi đè:
+    python -m training.train --config config/train/vit_s2.yaml
+    python -m training.train --config config/train/vit_s2.yaml --epochs 3 --out_dir /content/thu
 """
 import argparse
 import json
@@ -33,10 +37,11 @@ from model.tokenizer import Vocab
 from training.data import CocoCaptions, collate, load_or_build_vocab
 
 
-def get_args():
+def get_args(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data_dir", required=True)
-    ap.add_argument("--out_dir", required=True)
+    ap.add_argument("--config", help="file YAML trong config/train/: giá trị mặc định cho các tham số bên dưới")
+    ap.add_argument("--data_dir", help="bắt buộc (trên dòng lệnh hoặc trong --config)")
+    ap.add_argument("--out_dir", help="bắt buộc (trên dòng lệnh hoặc trong --config)")
     ap.add_argument("--arch", default="vit_trf", choices=list(ARCHS), help="bỏ qua khi có --init/--resume")
     ap.add_argument("--encoder", help=f"mặc định theo arch: {DEFAULT_ENCODER}")
     ap.add_argument("--init", help="checkpoint để khởi tạo (giai đoạn 2) hoặc để chấm (--eval_only)")
@@ -64,7 +69,19 @@ def get_args():
     ap.add_argument("--limit", type=int, default=0, help="chỉ lấy N ảnh mỗi split (chạy thử)")
     ap.add_argument("--no_amp", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
-    return ap.parse_args()
+    cfg_path = ap.parse_known_args(argv)[0].config
+    if cfg_path:
+        from retrieval.settings import load_yaml
+        cfg = load_yaml(cfg_path)
+        known = {a.dest for a in ap._actions}
+        if bad := sorted(set(cfg) - known):
+            ap.error(f"{cfg_path}: khoá không phải tham số của training.train: {bad}")
+        ap.set_defaults(**cfg)
+    a = ap.parse_args(argv)
+    for name in ("data_dir", "out_dir"):
+        if not getattr(a, name):
+            ap.error(f"thiếu --{name} (trên dòng lệnh hoặc trong --config)")
+    return a
 
 
 def new_model(a, vocab):

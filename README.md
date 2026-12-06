@@ -35,9 +35,12 @@ inference/
   caption.py                # CaptionModel.caption() -> JSON (interface T01), dùng cho mọi checkpoint repo
   postprocess.py            # chuẩn câu, lọc từ cấm, cờ tin cậy thấp
   qwen_caption.py           # QwenCaptioner: chạy / chấm Qwen3.5 (+ LoRA, 4-bit) trên máy local
+config/                     # cấu hình YAML: app.yaml (API, giao diện, retrieval), models.yaml (danh sách model), train/*.yaml
 retrieval/                  # tìm ảnh bằng câu tiếng Việt (mục 5)
+  settings.py               # đọc config/*.yaml
+  paths.py                  # đường dẫn mặc định trong storage/
   ports.py                  # 2 cổng mô hình: get_captioner(), get_text_encoder()
-  registry.py               # danh sách cổng (mỗi mô hình 1 cổng) + trạng thái closed / indexing / partial / open
+  registry.py               # cổng (mỗi mô hình 1 cổng, khai báo ở config/models.yaml) + trạng thái closed / indexing / partial / open
   captions.py               # corpus caption captions/<mã>.jsonl: nhập file dự đoán, baseline câu người viết
   caption_corpus.py         # [GPU] sinh caption cho toàn bộ ảnh bằng 1 mô hình
   text_encoder.py           # chuẩn hoá câu + text encoder (sentence-transformers / hash)
@@ -78,6 +81,18 @@ storage/
 **Chuyển sang máy khác:** ở máy cũ `python -m pipeline pack` (-> `vic-runtime.tar`, ~1,3 GB: đủ chạy app) hoặc
 `python -m pipeline pack --full` (-> `vic-full.tar`: cả dataset gốc, checkpoint, adapter; bỏ `qdrant/` vì sinh lại từ zip).
 Ở máy mới: clone repo, chép file tar vào gốc repo, `tar -xf vic-runtime.tar`, rồi `python -m pipeline`.
+
+### Cấu hình (`config/`)
+
+| File | Chứa | Ai đọc |
+| :-- | :-- | :-- |
+| `config/app.yaml` | thư mục storage; mặc định API (model mặc định, model ẩn, reranker...); giới hạn request (`max_k`, độ dài câu); giao diện (số ảnh mỗi lần tìm, câu mẫu); retrieval (text encoder, rerank_top); ảnh thu nhỏ | API, CLI `retrieval.*`, giao diện qua `GET /api/config` |
+| `config/models.yaml` | danh sách cổng model: mã, tên hiển thị, có chạy trong `pipeline` không | mọi lệnh `retrieval.*`, API, `pipeline.py` |
+| `config/train/*.yaml` | bộ tham số train: `cnn_lstm`, `vit_s1`, `vit_s2`, `cnn_trf` | `training.train --config` |
+
+Ưu tiên: tham số dòng lệnh > biến môi trường `VIC_*` > YAML. Sửa YAML rồi khởi động lại API là có hiệu lực, giao diện
+không phải build lại (Docker mount `config/` vào container: `docker compose restart app`). Đặt `config/` ở chỗ khác:
+`VIC_CONFIG_DIR=/đường/dẫn/config`.
 
 Không đưa lên git: `storage/`, mọi file `*.zip`, `vic-*.tar`, `results/` trừ `results/retrieval/`.
 Có trên git: `captions/<model>.jsonl` (corpus caption để dựng lại vector DB) và `results/retrieval/` (bảng kết quả tìm ảnh).
@@ -126,14 +141,15 @@ python -m model.tokenizer          # -> storage/datasets/merged_clean/vocab.json
 **3 mô hình tự train.** Trên Colab: mở `notebooks/03_train_colab.ipynb`, chạy phần 0 rồi phần của mô hình cần train (kết quả lưu vào `MyDrive/vietcaption/runs/`). Trên máy có GPU:
 
 ```bash
-python -m training.train --arch cnn_lstm --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/cnn_lstm --epochs 15
-python -m training.train --arch vit_trf  --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/vit_s1   --epochs 15
-python -m training.train --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/vit_s2 --init storage/models/checkpoints/vit_s1/best.pt \
-    --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
-python -m training.train --arch vit_trf --encoder resnet101 --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/cnn_trf --epochs 15
+python -m training.train --config config/train/cnn_lstm.yaml
+python -m training.train --config config/train/vit_s1.yaml
+python -m training.train --config config/train/vit_s2.yaml     # mở 4 khối cuối ViT, khởi tạo từ vit_s1/best.pt
+python -m training.train --config config/train/cnn_trf.yaml
 ```
 
-- Chạy thử trước: thêm `--limit 64 --epochs 1`.
+Tham số trong `config/train/<run>.yaml` là mặc định; gõ thêm trên dòng lệnh để ghi đè (vd `--epochs 3 --out_dir /tmp/thu`).
+
+- Chạy thử trước: thêm `--limit 64 --epochs 1 --out_dir /tmp/smoke`.
 - Bị ngắt giữa chừng: chạy lại đúng lệnh, thêm `--resume storage/models/checkpoints/<tên>/last.pt`.
 - Mỗi epoch chấm BLEU/CIDEr trên **val** (greedy), ghi `log.jsonl`; `best.pt` là checkpoint có CIDEr val cao nhất.
 - Khi có `--init` / `--resume`, kiến trúc được đọc từ checkpoint, không cần `--arch`.
@@ -188,7 +204,7 @@ m.caption(PIL.Image.open("anh.jpg"), length_mode="short", num_candidates=1)
 
 ### 5. Tìm ảnh bằng câu (`retrieval/`)
 
-Cách làm "caption rồi so chữ": mỗi mô hình sinh 1 caption cho mỗi ảnh. Caption được nhúng bằng một text encoder tiếng Việt (mặc định `BAAI/bge-m3`) và lưu vào collection riêng của mô hình đó trong Qdrant. Câu truy vấn được nhúng bằng **đúng** text encoder đó rồi tìm láng giềng gần nhất. Mỗi mô hình là một "cổng" trong `retrieval/registry.py`.
+Cách làm "caption rồi so chữ": mỗi mô hình sinh 1 caption cho mỗi ảnh. Caption được nhúng bằng một text encoder tiếng Việt (mặc định `BAAI/bge-m3`) và lưu vào collection riêng của mô hình đó trong Qdrant. Câu truy vấn được nhúng bằng **đúng** text encoder đó rồi tìm láng giềng gần nhất. Mỗi mô hình là một "cổng" khai báo trong `config/models.yaml`.
 
 ```bash
 # 1. Corpus caption captions/<mã>.jsonl (chọn 1 cách)
@@ -233,7 +249,7 @@ r = Retriever(reranker="BAAI/bge-reranker-v2-m3")   # bật rerank (mặc địn
 ```
 
 - Chạy thử offline, không tải model nào: thêm `--text_encoder hash` vào `index` / `evaluate`.
-- Mã mô hình phải có trong `PORTS` (`retrieval/registry.py`), gõ nhầm (vd `vit-trf`) sẽ bị từ chối. Cổng chỉ phủ một phần ảnh (vd chỉ nhập dự đoán test) có trạng thái `partial`, vẫn tìm được.
+- Mã mô hình phải có trong `config/models.yaml`, gõ nhầm (vd `vit-trf`) sẽ bị từ chối. Cổng chỉ phủ một phần ảnh (vd chỉ nhập dự đoán test) có trạng thái `partial`, vẫn tìm được.
 - Qdrant local chỉ cho **một** process mở thư mục DB: đang chạy API thì dừng API rồi mới index, hoặc dùng Qdrant server.
   Ở chế độ local, lần tìm đầu nạp cả collection vào RAM (~170 MB / collection 5 caption × 8k ảnh) rồi tìm bằng numpy.
 - `qdrant-client` cố định 1.20.0: DB local lưu dạng pickle nên máy dựng DB và máy đọc DB phải cùng version.
@@ -321,6 +337,7 @@ python -m retrieval.restore --url http://localhost:6333   # -> Qdrant server
 
 1. Viết class trong `model/` có cùng interface: `forward(pixel_values, ids, img_index)`, `greedy()`, `beam_search()`, `set_trainable_encoder()`, `save()` / `load()`, thuộc tính `config["encoder_name"]`, và `save()` ghi `"arch"`.
 2. Đăng ký trong `model/factory.py` (`ARCHS`, `DEFAULT_ENCODER`, `model_version`) và thêm nhánh tạo mô hình trong `training/train.py` (`new_model`).
-3. Muốn dùng để tìm ảnh: thêm 1 dòng vào `PORTS` trong `retrieval/registry.py`.
+3. Thêm bộ tham số train `config/train/<tên>.yaml`.
+4. Muốn dùng để tìm ảnh: thêm 1 mục vào `config/models.yaml`.
 
 Train, chấm điểm, so sánh, `caption()` và tìm ảnh sẽ dùng được ngay.
