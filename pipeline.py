@@ -36,10 +36,11 @@ import urllib.request
 from pathlib import Path
 
 from retrieval import paths
+from retrieval.registry import PIPELINE_MODELS
 
 ROOT = Path(__file__).resolve().parent
 PY = sys.executable
-MODELS = ["human", "cnn_lstm", "cnn_trf", "vit_trf", "qwen"]
+MODELS = PIPELINE_MODELS              # config/models.yaml: các cổng có pipeline: true
 STAGES = ["check", "restore", "eval", "thumbs", "web", "test"]
 EVAL_TOL = 0.005                       # lệch recall cho phép so với kết quả đã commit (0,5 điểm %)
 

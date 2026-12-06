@@ -36,13 +36,16 @@ from pathlib import Path
 from retrieval import paths, utf8_stdio
 from retrieval.paths import DB
 from retrieval.ports import get_reranker, get_text_encoder
-from retrieval.registry import PORTS, SEARCHABLE, TOTAL_IMAGES, PortClosedError, check_port, port_state, read_status
+from retrieval.registry import PORTS, SEARCHABLE, PortClosedError, check_port, port_state, read_status
+from retrieval.registry import total_images as count_images
 from retrieval.store import VectorStore
 from retrieval.reranker import DEFAULT_RERANKER
 from retrieval.text_encoder import DEFAULT_TEXT_ENCODER
 
-MAX_K = 100
-RERANK_TOP = 50
+from retrieval import settings
+
+MAX_K = int(settings.section("retrieval").get("max_k", 100))
+RERANK_TOP = int(settings.section("retrieval").get("rerank_top", 50))
 
 
 def rerank_hits(rr, query, hits):
@@ -60,12 +63,12 @@ def rerank_hits(rr, query, hits):
 
 class Retriever:
     def __init__(self, db=DB, url=None, preferred_encoder=DEFAULT_TEXT_ENCODER, status_dir=None,
-                 total_images=TOTAL_IMAGES, reranker=None, rerank_top=RERANK_TOP):
+                 total_images=None, reranker=None, rerank_top=RERANK_TOP):
         self.store = VectorStore(db, url)
         self.preferred_encoder = preferred_encoder
         self.reranker, self.rerank_top = reranker, int(rerank_top)   # reranker: tên, None = mặc định không rerank
         self.status_dir = Path(status_dir) if status_dir else Path(db) / "status"   # retrieval.index ghi vào <db>/status
-        self.total_images = total_images
+        self.total_images = count_images() if total_images is None else total_images
         self._ports = None
 
     def close(self):

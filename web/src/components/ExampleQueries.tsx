@@ -1,20 +1,16 @@
-export const EXAMPLES = [
-  "hai con chó chạy trên bãi biển",
-  "một người đàn ông đi xe máy trên phố",
-  "đĩa thức ăn trên bàn gỗ",
-  "những đứa trẻ chơi bóng trên sân cỏ",
-  "chiếc xe buýt trên đường phố",
-  "người phụ nữ cầm ô dưới mưa",
-];
+import { useUiConfig } from "../hooks/queries";
 
+/** Câu mẫu: config/app.yaml (ui.examples), qua GET /api/config. */
 export function ExampleQueries({ onPick }: { onPick: (q: string) => void }) {
+  const { ui } = useUiConfig();
+  if (!ui.examples.length) return null;
   return (
     <section aria-labelledby="examples-title" className="rounded-xl border border-dashed border-stone-300 bg-white p-6">
       <h2 id="examples-title" className="mb-3 text-sm font-semibold text-stone-600">
         Thử một câu mẫu
       </h2>
       <ul className="flex flex-wrap gap-2">
-        {EXAMPLES.map((q) => (
+        {ui.examples.map((q) => (
           <li key={q}>
             <button
               type="button"

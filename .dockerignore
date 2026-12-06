@@ -2,6 +2,7 @@
 *
 !api/
 !retrieval/
+!config/
 !requirements-retrieval.txt
 !requirements-api.txt
 !web/

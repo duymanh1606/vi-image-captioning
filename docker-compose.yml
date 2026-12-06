@@ -7,7 +7,7 @@
 #
 # Cần có trên máy: storage/datasets/merged_clean/ (ảnh + captions_*.json), captions/<mã>.jsonl và
 # storage/vector_db/vector_db.zip (python -m pipeline pack ở máy cũ để chép sang). Trong container dùng đúng các đường
-# dẫn mặc định của retrieval/paths.py (/app/storage/...).
+# dẫn mặc định của retrieval/paths.py (/app/storage/...). Cấu hình: config/*.yaml (mount vào /app/config).
 # Không có zip: thay bước restore bằng `docker compose --profile index run --rm indexer` (nhúng lại từ captions/,
 # ~8 phút mỗi model trên CPU).
 name: vic
@@ -43,6 +43,7 @@ services:
     entrypoint: ["python", "-m", "retrieval.restore", "--url", "http://qdrant:6333",
                  "--status_dir", "/app/vector_db/status", "--fetch_encoder"]
     volumes:
+      - ./config:/app/config:ro
       - ./storage/vector_db/vector_db.zip:/app/storage/vector_db/vector_db.zip:ro
       - ./captions:/app/captions:ro
       - ./storage/datasets/merged_clean:/app/storage/datasets/merged_clean:ro
@@ -61,6 +62,7 @@ services:
     entrypoint: ["python", "-m", "retrieval.index", "--url", "http://qdrant:6333"]
     command: ["--model", "human", "cnn_lstm", "cnn_trf", "vit_trf", "qwen"]
     volumes:
+      - ./config:/app/config:ro
       - ./captions:/app/captions:ro
       - ./storage/datasets/merged_clean:/app/storage/datasets/merged_clean:ro
       - status:/app/vector_db/status         # tiến độ index, app đọc để báo "đang nạp x%"
@@ -77,11 +79,13 @@ services:
     environment:
       VIC_QDRANT_URL: http://qdrant:6333
       VIC_STATUS_DIR: /app/vector_db/status
-      VIC_DEFAULT_MODEL: ${VIC_DEFAULT_MODEL:-vit_trf}
+      # để trống = theo config/app.yaml; đặt biến môi trường trên máy host để ghi đè
+      VIC_DEFAULT_MODEL: ${VIC_DEFAULT_MODEL:-}
       VIC_HIDDEN_MODELS: ${VIC_HIDDEN_MODELS:-}
-      VIC_RERANKER: ${VIC_RERANKER:-none}    # mặc định tắt (làm giảm recall); bật thì cần chạy restore với --reranker
+      VIC_RERANKER: ${VIC_RERANKER:-}        # bật reranker thì cần chạy restore với --reranker (tải sẵn vào hf_cache)
       HF_HUB_OFFLINE: "1"                    # encoder đã có trong hf_cache (do indexer / restore tải): không cần mạng
     volumes:
+      - ./config:/app/config:ro                # sửa config/*.yaml rồi restart, không phải build lại
       - ./storage/datasets/merged_clean:/app/storage/datasets/merged_clean:ro
       - ./storage/cache/thumbs:/app/storage/cache/thumbs   # ảnh thu nhỏ; thiếu thì tạo tại chỗ và lưu lại
       - status:/app/vector_db/status:ro

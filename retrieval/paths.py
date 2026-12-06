@@ -1,7 +1,8 @@
 """Đường dẫn mặc định tới dữ liệu, checkpoint, vector DB. Mọi thứ không nằm trong git gom về MỘT thư mục: storage/.
-Sang máy khác chỉ cần chép storage/ (hoặc `python -m pipeline pack`), đặt ở chỗ khác thì đặt VIC_STORAGE.
+Sang máy khác chỉ cần chép storage/ (hoặc `python -m pipeline pack`). Vị trí: `storage` trong config/app.yaml,
+hoặc biến môi trường VIC_STORAGE (ưu tiên hơn).
 
-    storage/                              VIC_STORAGE, mặc định ./storage (tính từ thư mục đang chạy = gốc repo)
+    storage/                              mặc định ./storage (tính từ thư mục đang chạy = gốc repo)
     ├── datasets/
     │   ├── ktvic/, uitviic/              bộ gốc: raw/ (annotation, zip tải về) + images/  (notebooks/02_prepare_data)
     │   └── merged_clean/                 [chạy app] images/ + captions_{train,val,test}.json
@@ -20,7 +21,9 @@ captions/ và results/ vẫn ở gốc repo vì nằm trong git.
 import os
 from pathlib import Path
 
-STORAGE = Path(os.environ.get("VIC_STORAGE") or "storage")
+from retrieval import settings
+
+STORAGE = Path(os.environ.get("VIC_STORAGE") or settings.app().get("storage") or "storage")
 
 DATASETS = STORAGE / "datasets"
 DATA_DIR = str(DATASETS / "merged_clean")

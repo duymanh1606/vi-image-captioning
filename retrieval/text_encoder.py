@@ -19,7 +19,9 @@ import zlib
 
 import numpy as np
 
-DEFAULT_TEXT_ENCODER = "BAAI/bge-m3"
+from retrieval import settings
+
+DEFAULT_TEXT_ENCODER = settings.section("retrieval").get("text_encoder") or "BAAI/bge-m3"   # config/app.yaml
 # e5 bắt buộc có tiền tố; caption và truy vấn đều là câu ngắn (so khớp đối xứng) -> "query: " cho cả hai phía
 PREFIX = {f"intfloat/multilingual-e5-{s}": "query: " for s in ("small", "base", "large")}
 HASH_DIM = 512

@@ -14,9 +14,10 @@ Code khác đi qua cổng retrieval.ports.get_reranker(name).
 """
 import numpy as np
 
+from retrieval import settings
 from retrieval.text_encoder import hash_embed, normalize
 
-DEFAULT_RERANKER = "BAAI/bge-reranker-v2-m3"
+DEFAULT_RERANKER = settings.section("retrieval").get("reranker") or "BAAI/bge-reranker-v2-m3"   # config/app.yaml
 
 
 class Reranker:

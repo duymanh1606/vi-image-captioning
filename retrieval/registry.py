@@ -1,6 +1,6 @@
 """Danh sách cổng của tầng chỉ mục & truy hồi: mỗi mô hình captioning là một cổng (= một collection trong vector DB).
 
-Mọi cổng được KHAI BÁO trước ở PORTS, kể cả mô hình chưa chạy. Trạng thái tự suy ra từ vector DB và file tiến độ
+Mọi cổng được KHAI BÁO trước ở config/models.yaml (-> PORTS), kể cả mô hình chưa chạy. Trạng thái tự suy ra từ vector DB và file tiến độ
 của retrieval.index, không ai phải sửa tay:
 
     closed     đã khai báo, chưa có collection (chưa nhập caption / chưa index)
@@ -11,7 +11,7 @@ của retrieval.index, không ai phải sửa tay:
 Mở một cổng = 2 lệnh, không sửa code:
     python -m retrieval.captions import <file dự đoán> --model <mã>     # hoặc retrieval.caption_corpus (GPU)
     python -m retrieval.index --model <mã>
-Thêm một mô hình mới = thêm 1 dòng vào PORTS. Mã không có trong PORTS bị từ chối ở import / index / evaluate / search,
+Thêm một mô hình mới = thêm 1 mục vào config/models.yaml. Mã không có trong PORTS bị từ chối ở import / index / evaluate / search,
 để gõ nhầm (vd "vit-trf") không lặng lẽ tạo ra một cổng mới.
 
     python -m retrieval.registry                          # bảng trạng thái mọi cổng trong storage/vector_db/qdrant
@@ -21,20 +21,17 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from retrieval.paths import DB
+from functools import lru_cache
 
-TOTAL_IMAGES = 8174      # ảnh của storage/datasets/merged_clean: train 6084 + val 1301 + test 789
-STALE_S = 600            # "running" không cập nhật quá 10 phút = tiến trình index đã chết (Kaggle hết giờ, kill)
+from retrieval import settings
+from retrieval.paths import DATA_DIR, DB
 
-# mã model (dùng trong tên collection, tham số model của API C) -> tên hiển thị trên giao diện
-PORTS = {
-    "human":         "Caption người viết (tham chiếu)",
-    "cnn_lstm":      "CNN + LSTM attention",
-    "cnn_trf":       "CNN + Transformer",
-    "vit_trf":       "ViT (CLIP) + Transformer",
-    "qwen":          "Qwen3.5 + LoRA",
-    "qwen_zeroshot": "Qwen3.5 (zero-shot)",
-}
+_R = settings.section("retrieval")
+STALE_S = int(_R.get("stale_s", 600))   # "running" không cập nhật quá lâu = tiến trình index đã chết (Kaggle hết giờ, kill)
+
+# mã model (dùng trong tên collection, tham số model của API C) -> tên hiển thị trên giao diện; thứ tự = config/models.yaml
+PORTS = {p["code"]: p["label"] for p in settings.ports()}
+PIPELINE_MODELS = [p["code"] for p in settings.ports() if p["pipeline"]]
 SEARCHABLE = ("partial", "open")
 
 
@@ -49,7 +46,7 @@ class PortClosedError(ValueError):
 def check_port(code):
     if code not in PORTS:
         raise UnknownPortError(f"mã model {code!r} không có trong danh sách cổng {sorted(PORTS)}: "
-                               f"gõ nhầm, hoặc thêm 1 dòng vào PORTS trong retrieval/registry.py")
+                               f"gõ nhầm, hoặc thêm 1 mục vào config/models.yaml")
     return code
 
 
@@ -74,7 +71,18 @@ def is_running(status, now=None):
     return (now - updated).total_seconds() < STALE_S
 
 
-def port_state(count, status=None, total=TOTAL_IMAGES):
+@lru_cache(maxsize=None)
+def total_images(data_dir=DATA_DIR):
+    """Tổng số ảnh của kho (đếm từ captions_*.json); không đọc được thì lấy retrieval.total_images_fallback."""
+    from retrieval.captions import load_images          # import muộn: captions import registry
+    try:
+        return len(load_images(data_dir))
+    except (OSError, ValueError, KeyError):
+        return int(_R.get("total_images_fallback", 0))
+
+
+def port_state(count, status=None, total=None):
+    total = total_images() if total is None else total
     if is_running(status):
         return "indexing"
     if not count:

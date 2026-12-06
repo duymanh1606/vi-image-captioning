@@ -58,6 +58,28 @@
     }
    }
   },
+  "/api/config": {
+   "get": {
+    "tags": [
+     "hệ thống"
+    ],
+    "summary": "Thông số cho giao diện",
+    "description": "Đọc từ config/app.yaml (mục ui, limits). Không cần chờ warm-up.",
+    "operationId": "ui_config_api_config_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UiConfig"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/models": {
    "get": {
     "tags": [
@@ -1094,6 +1116,65 @@
      "thumb_url"
     ],
     "title": "SearchResult"
+   },
+   "UiConfig": {
+    "properties": {
+     "search_k": {
+      "type": "integer",
+      "title": "Search K",
+      "description": "số ảnh mỗi lần tìm ở trang Tìm kiếm (config/app.yaml ui.search_k)"
+     },
+     "compare_k": {
+      "type": "integer",
+      "title": "Compare K",
+      "description": "số ảnh mỗi cột ở trang So sánh"
+     },
+     "max_k": {
+      "type": "integer",
+      "title": "Max K",
+      "description": "k tối đa của POST /api/search"
+     },
+     "compare_max_k": {
+      "type": "integer",
+      "title": "Compare Max K",
+      "description": "k tối đa của POST /api/search/compare"
+     },
+     "compare_max_models": {
+      "type": "integer",
+      "title": "Compare Max Models",
+      "description": "số model tối đa khi so sánh"
+     },
+     "query_max_len": {
+      "type": "integer",
+      "title": "Query Max Len",
+      "description": "độ dài câu truy vấn tối đa"
+     },
+     "models_poll_ms": {
+      "type": "integer",
+      "title": "Models Poll Ms",
+      "description": "chu kỳ hỏi lại GET /api/models khi có model đang nạp"
+     },
+     "examples": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Examples",
+      "description": "câu mẫu hiện khi chưa nhập gì"
+     }
+    },
+    "type": "object",
+    "required": [
+     "search_k",
+     "compare_k",
+     "max_k",
+     "compare_max_k",
+     "compare_max_models",
+     "query_max_len",
+     "models_poll_ms",
+     "examples"
+    ],
+    "title": "UiConfig"
    }
   }
  }

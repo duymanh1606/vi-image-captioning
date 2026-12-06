@@ -10,7 +10,7 @@ import { Notice } from "../components/Layout";
 import { ModelPicker } from "../components/ModelPicker";
 import { ResultGrid, ResultGridSkeleton } from "../components/ResultGrid";
 import { SearchBar } from "../components/SearchBar";
-import { MODELS_KEY, SEARCH_K, useModels, useSearch } from "../hooks/queries";
+import { MODELS_KEY, useModels, useSearch, useUiConfig } from "../hooks/queries";
 import { fmtMs } from "../lib/format";
 import { parseSplit, SPLITS, withParams } from "../lib/url";
 
@@ -22,6 +22,7 @@ export function SearchPage() {
   const split = parseSplit(params.get("split"));
   const qc = useQueryClient();
   const models = useModels();
+  const { ui } = useUiConfig();
   const list = useMemo(() => models.data?.models ?? [], [models.data]);
   const byCode = useMemo(() => new Map(list.map((m) => [m.code, m])), [list]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -99,7 +100,7 @@ export function SearchPage() {
       {!q ? (
         <ExampleQueries onPick={submit} />
       ) : search.isPending && model ? (
-        <ResultGridSkeleton n={SEARCH_K} />
+        <ResultGridSkeleton n={ui.search_k} />
       ) : search.isError ? (
         validation ? null : (
           <ErrorBanner

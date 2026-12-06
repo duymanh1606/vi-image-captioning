@@ -4,3 +4,4 @@ qdrant-client==1.20.0       # cố định version: DB local lưu dạng pickle 
 sentence-transformers>=3.0  # text encoder (BAAI/bge-m3 mặc định)
 numpy
 tqdm
+pyyaml                      # đọc config/*.yaml (retrieval/settings.py)

@@ -1,6 +1,5 @@
 import { useEffect, useId, useState } from "react";
-
-export const QUERY_MAX_LEN = 200;
+import { useUiConfig } from "../hooks/queries";
 
 /** Ô nhập câu. Enter để tìm. Lỗi nhập hiện ngay dưới ô (mục 3.5: VALIDATION_ERROR). */
 export function SearchBar({
@@ -17,6 +16,7 @@ export function SearchBar({
   const [text, setText] = useState(value);
   const [localError, setLocalError] = useState<string | null>(null);
   const id = useId();
+  const { ui } = useUiConfig();
   useEffect(() => setText(value), [value]);
 
   const shownError = localError ?? error ?? null;
@@ -43,7 +43,7 @@ export function SearchBar({
           id={id}
           type="search"
           value={text}
-          maxLength={QUERY_MAX_LEN}
+          maxLength={ui.query_max_len}
           placeholder="vd: hai con chó chạy trên bãi biển"
           onChange={(e) => {
             setText(e.target.value);
