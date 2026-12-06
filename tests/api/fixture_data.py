@@ -5,7 +5,7 @@ Dùng chung cho pytest (conftest.py) và test đầu-cuối của giao diện (w
 
 Trạng thái các cổng trong DB tạm:
     human          open           caption người viết cho cả 12 ảnh
-    vit_trf        partial        chỉ 3 ảnh test
+    vit_trf        partial        chỉ 3 ảnh test, mỗi ảnh 2 caption (n-best -> collection multivector)
     cnn_trf        misconfigured  collection 8 chiều, encoder hash cho 512 chiều
     qwen           indexing       có 6 ảnh, file tiến độ đang "running"
     cnn_lstm       closed         chưa có collection
@@ -37,11 +37,17 @@ def refs(i):
     return [f"Một {SUBJECTS[i]}.", f"Có {SUBJECTS[i]} trong ảnh.", f"Bức ảnh chụp {SUBJECTS[i]}."]
 
 
-def write_jsonl(path, ids, caption):
+# caption thứ 2 của vit_trf: không chung từ nào với caption đầu -> chỉ tìm ra được nhờ n-best
+ALT = {9: "chiếc dù đen trong cơn giông", 10: "động vật bốn chân phi nước đại", 11: "toà chung cư kính phản chiếu"}
+
+
+def write_jsonl(path, ids, caption, captions=None):
     with open(path, "w", encoding="utf-8") as f:
         for i in ids:
-            f.write(json.dumps({"image_id": i, "file_name": f"img_{i:03d}.jpg", "caption": caption(i)},
-                               ensure_ascii=False) + "\n")
+            row = {"image_id": i, "file_name": f"img_{i:03d}.jpg", "caption": caption(i)}
+            if captions:
+                row["captions"] = captions(i)
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def build(root):
@@ -61,7 +67,7 @@ def build(root):
     caps = root / "captions"
     caps.mkdir()
     write_jsonl(caps / "human.jsonl", range(12), lambda i: refs(i)[0])
-    write_jsonl(caps / "vit_trf.jsonl", SPLITS["test"], lambda i: f"{SUBJECTS[i]}")
+    write_jsonl(caps / "vit_trf.jsonl", SPLITS["test"], lambda i: f"{SUBJECTS[i]}", lambda i: [SUBJECTS[i], ALT[i]])
     write_jsonl(caps / "qwen.jsonl", range(6), lambda i: f"Ảnh {SUBJECTS[i]}.")
 
     db, status = root / "vector_db", root / "vector_db" / "status"
@@ -90,7 +96,7 @@ def serve(port, web_dir):
     root = Path(tempfile.mkdtemp(prefix="vic-e2e-"))
     build(root)
     s = Settings(db=str(root / "vector_db"), data_dir=str(root / "data"), thumb_dir=str(root / "thumbs"),
-                 text_encoder="hash", web_dir=web_dir, default_model="vit_trf")
+                 text_encoder="hash", reranker="hash", web_dir=web_dir, default_model="vit_trf")
     try:
         uvicorn.run(create_app(s), host="127.0.0.1", port=port, log_level="warning")
     finally:

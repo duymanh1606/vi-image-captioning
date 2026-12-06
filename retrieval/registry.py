@@ -4,7 +4,7 @@ Mọi cổng được KHAI BÁO trước ở PORTS, kể cả mô hình chưa ch
 của retrieval.index, không ai phải sửa tay:
 
     closed     đã khai báo, chưa có collection (chưa nhập caption / chưa index)
-    indexing   retrieval.index đang nạp (vector_db/status/<collection>.json có state "running", cập nhật gần đây)
+    indexing   retrieval.index đang nạp (<db>/status/<collection>.json có state "running", cập nhật gần đây)
     partial    tìm được, nhưng chưa phủ hết ảnh (vd chỉ nhập 789 ảnh test, hoặc index bị ngắt giữa chừng)
     open       tìm được trên toàn bộ ảnh
 
@@ -14,14 +14,16 @@ Mở một cổng = 2 lệnh, không sửa code:
 Thêm một mô hình mới = thêm 1 dòng vào PORTS. Mã không có trong PORTS bị từ chối ở import / index / evaluate / search,
 để gõ nhầm (vd "vit-trf") không lặng lẽ tạo ra một cổng mới.
 
-    python -m retrieval.registry                          # bảng trạng thái mọi cổng trong ./vector_db
+    python -m retrieval.registry                          # bảng trạng thái mọi cổng trong storage/vector_db/qdrant
     python -m retrieval.registry --url http://localhost:6333
 """
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-TOTAL_IMAGES = 8174      # ảnh của data/merged_clean: train 6084 + val 1301 + test 789
+from retrieval.paths import DB
+
+TOTAL_IMAGES = 8174      # ảnh của storage/datasets/merged_clean: train 6084 + val 1301 + test 789
 STALE_S = 600            # "running" không cập nhật quá 10 phút = tiến trình index đã chết (Kaggle hết giờ, kill)
 
 # mã model (dùng trong tên collection, tham số model của API C) -> tên hiển thị trên giao diện
@@ -86,7 +88,7 @@ def main():
     from retrieval.search import Retriever
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--db", default="vector_db")
+    ap.add_argument("--db", default=DB)
     ap.add_argument("--url")
     ap.add_argument("--json", action="store_true", help="in JSON (như Retriever.ports()) thay cho bảng")
     a = ap.parse_args()

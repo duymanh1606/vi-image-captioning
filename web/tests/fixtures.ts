@@ -12,7 +12,7 @@ export const MODELS: ModelInfo[] = [
 ];
 
 export const result = (rank: number, image_id: number, score = 0.8 - rank / 20): SearchResult => ({
-  rank, image_id, score, caption: `caption ${image_id}`, split: "test", source: "uitviic",
+  rank, image_id, score, dense_score: score, caption: `caption ${image_id}`, split: "test", source: "uitviic",
   image_url: `/api/images/${image_id}`, thumb_url: `/api/images/${image_id}/thumb`,
 });
 
@@ -23,9 +23,9 @@ export const COMPARE: CompareResponse = {
   latency_ms: { total: 120 },
   columns: [
     { model: "vit_trf", model_label: "ViT (CLIP) + Transformer", coverage: 0.0965,
-      results: [result(1, 10), result(2, 11), result(3, 12)], latency_ms: { encode: 40, search: 3 }, error: null },
+      results: [result(1, 10), result(2, 11), result(3, 12)], latency_ms: { encode: 40, search: 3, rerank: 0 }, error: null },
     { model: "human", model_label: "Caption người viết (tham chiếu)", coverage: 1,
-      results: [result(1, 11), result(2, 10), result(3, 99)], latency_ms: { encode: 41, search: 4 }, error: null },
+      results: [result(1, 11), result(2, 10), result(3, 99)], latency_ms: { encode: 41, search: 4, rerank: 0 }, error: null },
     { model: "qwen", model_label: "Qwen3.5 + LoRA", coverage: 0.3793, results: [], latency_ms: null,
       error: { code: "MODEL_NOT_READY", message: "Model Qwen3.5 + LoRA chưa sẵn sàng: đang nạp dữ liệu.",
         details: { state: "indexing" } } },

@@ -1,0 +1,11 @@
+# Tinh chỉnh SigLIP 2 cho tìm ảnh bằng câu tiếng Việt (LiT: đóng băng phần ảnh, học phần chữ).
+#   python -m training.finetune_siglip --config config/train/siglip_vi.yaml
+base: google/siglip2-base-patch16-256
+data_dir: storage/datasets/merged_clean
+out_dir: storage/models/checkpoints/siglip2_vi
+epochs: 10
+batch_size: 256
+lr: 2.0e-5
+weight_decay: 0.05
+warmup: 50
+train_layers: 12

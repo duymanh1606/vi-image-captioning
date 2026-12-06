@@ -51,6 +51,14 @@ export function ResultCard({ result, onOpen, shared, highlighted, onHover, compa
         <p className={`text-stone-700 ${compact ? "line-clamp-2 text-xs" : "line-clamp-3 text-sm"}`}>
           “{result.caption}”
         </p>
+        {result.matched_caption && result.matched_caption !== result.caption ? (
+          <p
+            className={`text-stone-500 ${compact ? "line-clamp-1 text-[11px]" : "line-clamp-2 text-xs"}`}
+            title="Caption khác của ảnh (n-best) khớp câu tìm nhất"
+          >
+            khớp: “{result.matched_caption}”
+          </p>
+        ) : null}
       </div>
     </button>
   );

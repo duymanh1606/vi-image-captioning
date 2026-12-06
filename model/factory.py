@@ -1,7 +1,7 @@
 """Chọn mô hình theo tên kiến trúc; nạp checkpoint của bất kỳ mô hình nào.
 
     model = build_captioner("cnn_lstm", vocab_size, encoder_name="resnet101")
-    model, ckpt = load_captioner("checkpoints/cnn_lstm/best.pt")
+    model, ckpt = load_captioner("storage/models/checkpoints/cnn_lstm/best.pt")
 """
 import torch
 

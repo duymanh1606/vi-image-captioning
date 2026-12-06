@@ -28,7 +28,7 @@ def make_client(dataset, tmp_path):
 
     def make(**overrides):
         kw = dict(db=str(dataset / "vector_db"), data_dir=str(dataset / "data"), thumb_dir=str(tmp_path / "thumbs"),
-                  text_encoder="hash", web_dir=str(tmp_path / "no-web"))
+                  text_encoder="hash", reranker="hash", web_dir=str(tmp_path / "no-web"))
         s = Settings(**{**kw, **overrides})
         c = TestClient(create_app(s))
         c.__enter__()

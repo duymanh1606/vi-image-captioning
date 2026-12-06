@@ -74,13 +74,20 @@ class SearchRequest(_Model):
     model: str = Field(description="mã model, lấy từ GET /api/models")
     k: int = Field(12, ge=1, le=MAX_K)
     split: Split | None = Field(None, description="chỉ tìm trong 1 split; null = toàn bộ kho")
+    rerank: bool | None = Field(None, description="false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server "
+                                                 "(server không cấu hình reranker thì không rerank)")
 
 
 class SearchResult(_Model):
     rank: int
     image_id: int
-    score: float = Field(description="cosine giữa câu truy vấn và caption; chỉ so được trong cùng 1 model")
+    score: float = Field(description="điểm xếp hạng: rerank_score nếu có rerank, không thì dense_score; "
+                                     "chỉ so được trong cùng 1 model")
+    dense_score: float = Field(description="cosine giữa câu truy vấn và caption khớp nhất của ảnh")
+    rerank_score: float | None = Field(None, description="điểm cross-encoder (0..1); null khi không rerank")
     caption: str = Field(description="caption model này sinh cho ảnh")
+    matched_caption: str | None = Field(None, description="caption khớp truy vấn nhất (ảnh có nhiều caption); "
+                                                          "null khi ảnh chỉ có 1 caption")
     split: str
     source: str
     image_url: str
@@ -90,6 +97,7 @@ class SearchResult(_Model):
 class SearchLatency(_Model):
     encode: float
     search: float
+    rerank: float = 0.0
     total: float
 
 
@@ -99,6 +107,7 @@ class SearchResponse(_Model):
     model: str
     model_label: str
     text_encoder: str
+    reranker: str | None = Field(None, description="cross-encoder đã dùng; null = không rerank")
     k: int
     coverage: float
     results: list[SearchResult]
@@ -116,6 +125,8 @@ class CompareRequest(_Model):
                               description="1–6 mã khác nhau, giữ thứ tự cột; bỏ trống = mọi model tìm được, trừ tham chiếu")
     k: int = Field(8, ge=1, le=COMPARE_MAX_K)
     split: Split | None = None
+    rerank: bool | None = Field(None, description="false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server "
+                                                 "(server không cấu hình reranker thì không rerank)")
 
     @field_validator("models")
     @classmethod
@@ -128,6 +139,7 @@ class CompareRequest(_Model):
 class CompareLatency(_Model):
     encode: float
     search: float
+    rerank: float = 0.0
 
 
 class CompareColumn(_Model):

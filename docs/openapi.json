@@ -433,6 +433,11 @@
      "search": {
       "type": "number",
       "title": "Search"
+     },
+     "rerank": {
+      "type": "number",
+      "title": "Rerank",
+      "default": 0.0
      }
     },
     "type": "object",
@@ -481,6 +486,18 @@
        }
       ],
       "title": "Split"
+     },
+     "rerank": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank",
+      "description": "false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server (server không cấu hình reranker thì không rerank)"
      }
     },
     "additionalProperties": false,
@@ -848,6 +865,11 @@
       "type": "number",
       "title": "Search"
      },
+     "rerank": {
+      "type": "number",
+      "title": "Rerank",
+      "default": 0.0
+     },
      "total": {
       "type": "number",
       "title": "Total"
@@ -897,6 +919,18 @@
       ],
       "title": "Split",
       "description": "chỉ tìm trong 1 split; null = toàn bộ kho"
+     },
+     "rerank": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank",
+      "description": "false = tắt xếp lại bằng cross-encoder cho request này; null / true = theo server (server không cấu hình reranker thì không rerank)"
      }
     },
     "additionalProperties": false,
@@ -935,6 +969,18 @@
      "text_encoder": {
       "type": "string",
       "title": "Text Encoder"
+     },
+     "reranker": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reranker",
+      "description": "cross-encoder đã dùng; null = không rerank"
      },
      "k": {
       "type": "integer",
@@ -982,12 +1028,41 @@
      "score": {
       "type": "number",
       "title": "Score",
-      "description": "cosine giữa câu truy vấn và caption; chỉ so được trong cùng 1 model"
+      "description": "điểm xếp hạng: rerank_score nếu có rerank, không thì dense_score; chỉ so được trong cùng 1 model"
+     },
+     "dense_score": {
+      "type": "number",
+      "title": "Dense Score",
+      "description": "cosine giữa câu truy vấn và caption khớp nhất của ảnh"
+     },
+     "rerank_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank Score",
+      "description": "điểm cross-encoder (0..1); null khi không rerank"
      },
      "caption": {
       "type": "string",
       "title": "Caption",
       "description": "caption model này sinh cho ảnh"
+     },
+     "matched_caption": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Matched Caption",
+      "description": "caption khớp truy vấn nhất (ảnh có nhiều caption); null khi ảnh chỉ có 1 caption"
      },
      "split": {
       "type": "string",
@@ -1011,6 +1086,7 @@
      "rank",
      "image_id",
      "score",
+     "dense_score",
      "caption",
      "split",
      "source",

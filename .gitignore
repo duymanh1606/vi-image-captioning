@@ -1,5 +1,7 @@
 # ===== Dữ liệu =====
-# Dataset (rất nặng, không đưa lên git)
+# Mọi dữ liệu / checkpoint / vector DB ngoài git gom ở storage/ (retrieval/paths.py)
+storage/
+vic-*.tar
 data/
 *.zip
 
@@ -45,4 +47,3 @@ qdrant_storage/
 results/*
 !results/retrieval/
 .v-flow/
-

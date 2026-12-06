@@ -1,0 +1,10 @@
+# ViT (CLIP) + Transformer, giai đoạn 2: mở 4 khối cuối của ViT, lr encoder nhỏ. Cần chạy vit_s1 trước.
+#   python -m training.train --config config/train/vit_s2.yaml
+data_dir: storage/datasets/merged_clean
+out_dir: storage/models/checkpoints/vit_s2
+init: storage/models/checkpoints/vit_s1/best.pt
+unfreeze_last: 4
+epochs: 5
+lr: 1.0e-4
+enc_lr: 1.0e-5
+warmup: 200
