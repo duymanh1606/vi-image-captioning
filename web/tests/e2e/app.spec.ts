@@ -74,7 +74,10 @@ test("màn so sánh mặc định bỏ cổng tham chiếu", async ({ page }) =>
   await page.goto("/compare?q=con%20ch%C3%B3");
   await expect(page.locator("section[data-model]")).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: /ViT/ })).toBeChecked();
-  await page.getByRole("checkbox", { name: /Caption người viết/ }).check();
+  // URL cập nhật trong transition của React Router: click rồi chờ, không dùng check() (kiểm tra ngay lập tức)
+  const human = page.getByRole("checkbox", { name: /Caption người viết/ });
+  await human.click();
+  await expect(human).toBeChecked();
   await expect(page).toHaveURL(/models=human%2Cvit_trf|models=human,vit_trf/);
   await expect(page.locator("section[data-model]")).toHaveCount(2);
 });
