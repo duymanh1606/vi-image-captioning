@@ -1,11 +1,9 @@
-"""Hợp đồng JSON của API (docs/PLAN_C_api.md mục 3). Cũng là nguồn của docs/openapi.json -> kiểu dữ liệu cho frontend."""
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from retrieval import settings
 
-# giới hạn request + mặc định của giao diện: config/app.yaml (mục limits, ui)
 _L, _U = settings.section("limits"), settings.section("ui")
 MAX_K = int(_L.get("max_k", 50))
 COMPARE_MAX_K = int(_L.get("compare_max_k", 20))
@@ -25,7 +23,6 @@ class _Model(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
 
-# ---------- lỗi ----------
 class ErrorInfo(_Model):
     code: str = Field(examples=["MODEL_NOT_READY"])
     message: str
@@ -37,7 +34,6 @@ class ErrorBody(_Model):
     request_id: str | None
 
 
-# ---------- hệ thống ----------
 class Health(_Model):
     status: Literal["ok"]
 
@@ -47,7 +43,6 @@ class Ready(_Model):
     searchable: list[str]
 
 
-# ---------- danh sách model ----------
 class Progress(_Model):
     done: int
     total: int
@@ -73,7 +68,6 @@ class ModelsResponse(_Model):
     models: list[ModelInfo]
 
 
-# ---------- cấu hình cho giao diện ----------
 class UiConfig(_Model):
     search_k: int = Field(description="số ảnh mỗi lần tìm ở trang Tìm kiếm (config/app.yaml ui.search_k)")
     compare_k: int = Field(description="số ảnh mỗi cột ở trang So sánh")
@@ -85,7 +79,6 @@ class UiConfig(_Model):
     examples: list[str] = Field(description="câu mẫu hiện khi chưa nhập gì")
 
 
-# ---------- tìm kiếm ----------
 class SearchRequest(_Model):
     model_config = ConfigDict(protected_namespaces=(), extra="forbid", json_schema_extra={
         "examples": [{"query": "hai con chó chạy trên bãi biển", "model": "vit_trf", "k": 12, "split": None}]})
@@ -134,7 +127,6 @@ class SearchResponse(_Model):
     latency_ms: SearchLatency
 
 
-# ---------- so sánh nhiều model ----------
 class CompareRequest(_Model):
     model_config = ConfigDict(protected_namespaces=(), extra="forbid", json_schema_extra={
         "examples": [{"query": "hai con chó chạy trên bãi biển", "models": ["vit_trf", "cnn_trf", "cnn_lstm", "qwen"],
@@ -183,7 +175,6 @@ class CompareResponse(_Model):
     latency_ms: CompareTotal
 
 
-# ---------- ảnh ----------
 class ImageMeta(_Model):
     image_id: int
     split: str

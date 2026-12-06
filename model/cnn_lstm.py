@@ -1,14 +1,3 @@
-"""Baseline của B: CNN pretrained + LSTM decoder có Bahdanau attention (kiểu Show, Attend and Tell).
-
-    ảnh (3x224x224) -> ResNet (bỏ avgpool + fc) -> 49 vùng x 2048 -> Linear + ReLU -> memory (49 x enc_dim)
-    mỗi bước t:  context_t = Attention(memory, h_{t-1})
-                 h_t, c_t  = LSTMCell([embedding(w_{t-1}) ; context_t], (h_{t-1}, c_{t-1}))
-                 p(w_t)    = softmax(Linear(h_t))
-    h_0, c_0 = Linear(trung bình memory)
-
-Interface giống ViTTransformerCaptioner (forward / greedy / beam_search / save / load / set_trainable_encoder)
-để dùng chung training/train.py, evaluation/metrics.py và inference/caption.py.
-"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -19,7 +8,6 @@ ARCH = "cnn_lstm"
 
 
 class BahdanauAttention(nn.Module):
-    """Additive attention: score_i = v^T tanh(W_e m_i + W_d h)."""
 
     def __init__(self, encoder_dim=512, decoder_dim=512, attention_dim=512):
         super().__init__()
@@ -28,10 +16,8 @@ class BahdanauAttention(nn.Module):
         self.full_att = nn.Linear(attention_dim, 1)
 
     def forward(self, memory, h, memory_proj=None):
-        """memory: (B, N, enc_dim); h: (B, dec_dim); memory_proj: encoder_att(memory) đã tính sẵn (tuỳ chọn).
-        Trả context (B, enc_dim), alpha (B, N)."""
         mp = self.encoder_att(memory) if memory_proj is None else memory_proj
-        scores = self.full_att(torch.tanh(mp + self.decoder_att(h).unsqueeze(1))).squeeze(2)   # (B, N)
+        scores = self.full_att(torch.tanh(mp + self.decoder_att(h).unsqueeze(1))).squeeze(2)
         alpha = scores.softmax(dim=1)
         context = (memory * alpha.unsqueeze(2)).sum(dim=1)
         return context, alpha
@@ -60,9 +46,7 @@ class CNNLSTMCaptioner(nn.Module):
         self.fc = nn.Linear(decoder_dim, vocab_size)
         self.set_trainable_encoder(0)
 
-    # ---------- encoder: đóng băng / mở dần ----------
     def set_trainable_encoder(self, n_last):
-        """n_last = 0: đóng băng toàn bộ CNN; 1: mở layer4; 2: mở layer4 + layer3."""
         for p in self.encoder.parameters():
             p.requires_grad = False
         for b in cnn_stages(self.encoder)[:max(0, n_last)]:
@@ -72,33 +56,27 @@ class CNNLSTMCaptioner(nn.Module):
 
     def train(self, mode=True):
         super().train(mode)
-        # CNN đóng băng thì để eval: BatchNorm không cập nhật running mean/var
         if not any(p.requires_grad for p in self.encoder.parameters()):
             self.encoder.eval()
         return self
 
-    # ---------- các khối ----------
     def encode(self, pixel_values):
-        feats = self.encoder(pixel_values).flatten(2).transpose(1, 2)    # (B, 49, 2048)
-        return self.proj(feats)                                          # (B, 49, enc_dim)
+        feats = self.encoder(pixel_values).flatten(2).transpose(1, 2)
+        return self.proj(feats)
 
     def init_state(self, memory):
         m = memory.mean(dim=1)
         return self.init_h(m), self.init_c(m)
 
     def step(self, memory, memory_proj, tok_emb, h, c):
-        """1 bước giải mã -> logits (B, V), h, c, alpha (B, N)."""
         context, alpha = self.attention(memory, h, memory_proj)
         h, c = self.lstm_cell(torch.cat([tok_emb, context], dim=1), (h, c))
         return self.fc(self.drop(h)), h, c, alpha
 
-    # ---------- forward (teacher forcing) ----------
     def forward(self, pixel_values, ids, img_index=None, return_alphas=False):
-        """ids: (M, T) caption có <bos> ... <eos>; img_index: (M,) caption thứ m thuộc ảnh nào trong batch.
-        Trả logits (M, T-1, V) để dự đoán ids[:, 1:] (+ alphas (M, T-1, N) nếu return_alphas)."""
         memory = self.encode(pixel_values)
         if img_index is not None:
-            memory = memory[img_index]     # 1 ảnh -> nhiều caption, CNN chỉ chạy 1 lần/ảnh
+            memory = memory[img_index]
         memory_proj = self.attention.encoder_att(memory)
         h, c = self.init_state(memory)
         emb = self.drop(self.embedding(ids[:, :-1]))
@@ -110,10 +88,8 @@ class CNNLSTMCaptioner(nn.Module):
         logits = torch.stack(logits, 1)
         return (logits, torch.stack(alphas, 1)) if return_alphas else logits
 
-    # ---------- giải mã ----------
     @torch.no_grad()
     def greedy(self, pixel_values, bos_id, eos_id, max_len=24):
-        """Giải mã tham lam theo batch. Trả (B, <=max_len-1)."""
         memory = self.encode(pixel_values)
         memory_proj = self.attention.encoder_att(memory)
         h, c = self.init_state(memory)
@@ -132,12 +108,10 @@ class CNNLSTMCaptioner(nn.Module):
     @torch.no_grad()
     def beam_search(self, pixel_values, bos_id, eos_id, beam_size=3, max_len=24, min_len=1,
                     rep_penalty=1.2, length_alpha=0.7, num_return=1, no_penalty_ids=(), end_ids=()):
-        """Beam search cho 1 ảnh, cùng tham số và cùng đầu ra với ViTTransformerCaptioner.beam_search:
-        list (token_ids, điểm xếp hạng, confidence), tốt nhất trước."""
         memory = self.encode(pixel_values[:1])
         memory_proj = self.attention.encoder_att(memory)
         h, c = self.init_state(memory)
-        beams = [([bos_id], 0.0, 0.0)]          # (tokens, tổng logp đã phạt, tổng logp gốc)
+        beams = [([bos_id], 0.0, 0.0)]
         finished = []
         free = set(no_penalty_ids) | {eos_id}
         for step in range(max_len - 1):
@@ -175,16 +149,15 @@ class CNNLSTMCaptioner(nn.Module):
             if len(finished) >= beam_size or not beams:
                 break
             idx = torch.tensor(parents, device=memory.device)
-            h, c = h[idx], c[idx]                # trạng thái LSTM đi theo beam cha
+            h, c = h[idx], c[idx]
         finished += beams
         out = []
         for toks, s, r in finished:
-            n = len(toks) - 1                    # số token đã sinh (tính cả <eos>)
+            n = len(toks) - 1
             out.append((toks[1:], s / (n ** length_alpha), float(torch.tensor(r / n).exp())))
         out.sort(key=lambda o: o[1], reverse=True)
         return out[:num_return]
 
-    # ---------- lưu / nạp ----------
     def save(self, path, **extra):
         torch.save({"arch": ARCH, "config": self.config, "model": self.state_dict(), **extra}, path)
 

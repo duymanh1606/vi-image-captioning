@@ -4,7 +4,7 @@ import { ScoreBar } from "./ScoreBar";
 type Props = {
   result: SearchResult;
   onOpen: () => void;
-  /** số model có ảnh này trong top-k (màn so sánh); chỉ hiện khi >= 2 */
+
   shared?: number;
   highlighted?: boolean;
   onHover?: (imageId: number | null) => void;

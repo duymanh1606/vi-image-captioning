@@ -1,5 +1,3 @@
-"""Ảnh theo image_id (không theo tên file: không lộ đường dẫn, không path traversal). Nội dung của 1 image_id không bao
-giờ đổi -> cache 1 năm, immutable."""
 import logging
 
 from fastapi import APIRouter, Request
@@ -29,11 +27,11 @@ def thumb(image_id: int, request: Request):
     path = thumb_path(svc.settings.thumb_dir, image_id)
     if path.is_file():
         return FileResponse(path, media_type="image/webp", headers=CACHE)
-    data = make_thumbnail(src)                       # chưa chạy python -m api.thumbnails: tạo tại chỗ
+    data = make_thumbnail(src)
     try:
         write_atomic(path, data)
         log.warning("thiếu ảnh thu nhỏ %s, đã tạo tại chỗ (chạy python -m api.thumbnails để tạo trước)", image_id)
-    except OSError as e:                             # thư mục chỉ đọc (vd volume :ro trong Docker): trả luôn, không lưu
+    except OSError as e:
         log.warning("thiếu ảnh thu nhỏ %s, không lưu được: %r", image_id, e)
     return Response(data, media_type="image/webp", headers=CACHE)
 

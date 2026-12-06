@@ -1,4 +1,3 @@
-# Chỉ gửi vào build những gì Dockerfile cần; dữ liệu, checkpoint, DB gắn bằng volume.
 *
 !api/
 !retrieval/

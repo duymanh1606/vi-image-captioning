@@ -19,7 +19,6 @@ export function fmtEta(s: number | null | undefined): string | null {
 
 export const coverageText = (m: Pick<ModelInfo, "count" | "total">) => `${fmtInt(m.count)} / ${fmtInt(m.total)} ảnh`;
 
-/** Vì sao model không chọn được (mục 5.3); null nếu chọn được. */
 export function unavailableReason(m: ModelInfo): string | null {
   if (m.searchable) return null;
   switch (m.state) {
@@ -38,7 +37,6 @@ export function unavailableReason(m: ModelInfo): string | null {
   }
 }
 
-/** Nhãn phụ khi chọn được: tham chiếu / phủ một phần kho. */
 export function modelBadges(m: ModelInfo): string[] {
   const out: string[] = [];
   if (m.reference) out.push("tham chiếu");

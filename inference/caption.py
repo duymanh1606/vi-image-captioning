@@ -1,12 +1,3 @@
-"""caption() theo interface CaptionModel (T01, T14) cho MỌI mô hình: kiến trúc tự đọc từ checkpoint.
-
-    python -m inference.caption --ckpt storage/models/checkpoints/vit_s2/best.pt anh.jpg
-    python -m inference.caption --ckpt storage/models/checkpoints/cnn_lstm/best.pt anh.jpg thu_muc_anh/ --mode detailed --n 3
-
-Trong code:
-    m = CaptionModel("storage/models/checkpoints/vit_s2/best.pt")
-    m.caption(PIL.Image.open("anh.jpg"), length_mode="short", num_candidates=1)  # -> dict JSON mục 2
-"""
 import argparse
 import json
 import time
@@ -23,13 +14,10 @@ from model.tokenizer import Vocab
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 
-# Ngắn: ưu tiên câu gọn; Chi tiết: bắt câu dài hơn (BR-06).
-# Dữ liệu train chỉ có câu ~12 âm tiết nên "Chi tiết" chỉ dài hơn ở mức vừa phải.
 LENGTH_MODES = {
     "short": {"max_len": 18, "min_len": 1, "length_alpha": 0.5},
     "detailed": {"max_len": 24, "min_len": 10, "length_alpha": 1.2},
 }
-# từ chức năng hay lặp hợp lệ ("một người ... một quả bóng") -> không bị phạt lặp
 NO_PENALTY_WORDS = [".", ",", "một", "và", "của", "trên", "đang", "với", "ở", "trong", "những", "các", "người", "con",
                     "chiếc", "cái"]
 
@@ -63,22 +51,17 @@ class CaptionModel:
             "latency_ms": round((time.perf_counter() - t0) * 1000),
         }
 
-
     def _decode(self, image, length_mode, k):
-        """Beam k, trả k câu (đã hậu xử lý, tốt nhất trước) + cờ tin cậy thấp."""
         x = self.transform(image.convert("RGB"))[None].to(self.device)
         outs = self.model.beam_search(x, Vocab.BOS_ID, Vocab.EOS_ID, beam_size=k, num_return=k,
                                       rep_penalty=self.rep_penalty, no_penalty_ids=self.no_penalty_ids,
                                       end_ids=self.end_ids,
                                       **LENGTH_MODES[length_mode])
-        # chỉ giữ câu đầu tiên (dữ liệu train toàn câu đơn)
         raw = [{"text": self.vocab.decode(ids).split(". ")[0], "confidence": conf} for ids, _, conf in outs]
         return postprocess(raw)
 
     @torch.no_grad()
     def captions(self, image, length_mode="short", n=5):
-        """n-best khác nhau cho tìm kiếm (retrieval.caption_corpus --n_captions): câu đầu = đúng caption() với
-        beam_size đã chọn (caption ứng dụng hiển thị), các câu sau lấy từ beam max(beam_size, 2n) (beam rộng hơn -> nhiều câu khác nhau hơn), bỏ câu trùng."""
         first, _ = self._decode(image, length_mode, self.beam_size)
         texts = [c["text"] for c in first[:1]]
         if n > 1:
@@ -91,7 +74,6 @@ class CaptionModel:
         return texts
 
 
-# tên cũ, giữ để code đang gọi không bị lỗi
 ViTTransformerCaptionModel = CaptionModel
 
 

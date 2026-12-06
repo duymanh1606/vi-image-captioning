@@ -1,22 +1,3 @@
-"""Danh sách cổng của tầng chỉ mục & truy hồi: mỗi mô hình captioning là một cổng (= một collection trong vector DB).
-
-Mọi cổng được KHAI BÁO trước ở config/models.yaml (-> PORTS), kể cả mô hình chưa chạy. Trạng thái tự suy ra từ vector DB và file tiến độ
-của retrieval.index, không ai phải sửa tay:
-
-    closed     đã khai báo, chưa có collection (chưa nhập caption / chưa index)
-    indexing   retrieval.index đang nạp (<db>/status/<collection>.json có state "running", cập nhật gần đây)
-    partial    tìm được, nhưng chưa phủ hết ảnh (vd chỉ nhập 789 ảnh test, hoặc index bị ngắt giữa chừng)
-    open       tìm được trên toàn bộ ảnh
-
-Mở một cổng = 2 lệnh, không sửa code:
-    python -m retrieval.captions import <file dự đoán> --model <mã>     # hoặc retrieval.caption_corpus (GPU)
-    python -m retrieval.index --model <mã>
-Thêm một mô hình mới = thêm 1 mục vào config/models.yaml. Mã không có trong PORTS bị từ chối ở import / index / evaluate / search,
-để gõ nhầm (vd "vit-trf") không lặng lẽ tạo ra một cổng mới.
-
-    python -m retrieval.registry                          # bảng trạng thái mọi cổng trong storage/vector_db/qdrant
-    python -m retrieval.registry --url http://localhost:6333
-"""
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,20 +8,19 @@ from retrieval import settings
 from retrieval.paths import DATA_DIR, DB
 
 _R = settings.section("retrieval")
-STALE_S = int(_R.get("stale_s", 600))   # "running" không cập nhật quá lâu = tiến trình index đã chết (Kaggle hết giờ, kill)
+STALE_S = int(_R.get("stale_s", 600))
 
-# mã model (dùng trong tên collection, tham số model của API C) -> tên hiển thị trên giao diện; thứ tự = config/models.yaml
 PORTS = {p["code"]: p["label"] for p in settings.ports()}
 PIPELINE_MODELS = [p["code"] for p in settings.ports() if p["pipeline"]]
 SEARCHABLE = ("partial", "open")
 
 
 class UnknownPortError(ValueError):
-    """Mã model không có trong PORTS (API C: 400)."""
+    pass
 
 
 class PortClosedError(ValueError):
-    """Cổng đã khai báo nhưng chưa tìm được (API C: 400, hoặc 409 nếu muốn phân biệt)."""
+    pass
 
 
 def check_port(code):
@@ -51,7 +31,6 @@ def check_port(code):
 
 
 def read_status(status_dir, collection):
-    """File tiến độ retrieval.index ghi ra, None nếu không có / đang ghi dở."""
     if not status_dir:
         return None
     try:
@@ -73,8 +52,7 @@ def is_running(status, now=None):
 
 @lru_cache(maxsize=None)
 def total_images(data_dir=DATA_DIR):
-    """Tổng số ảnh của kho (đếm từ captions_*.json); không đọc được thì lấy retrieval.total_images_fallback."""
-    from retrieval.captions import load_images          # import muộn: captions import registry
+    from retrieval.captions import load_images
     try:
         return len(load_images(data_dir))
     except (OSError, ValueError, KeyError):

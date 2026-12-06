@@ -11,7 +11,6 @@ class CaptionEmbedding(nn.Module):
         self.tok = nn.Embedding(vocab_size, d_model, padding_idx=pad_id)
         self.pos = nn.Embedding(max_len, d_model)
         self.drop = nn.Dropout(dropout)
-        # init nhỏ để sau khi nhân sqrt(d_model) token embedding có độ lớn ~1, cân bằng với pos
         nn.init.normal_(self.tok.weight, std=d_model ** -0.5)
         nn.init.normal_(self.pos.weight, std=0.02)
         with torch.no_grad():

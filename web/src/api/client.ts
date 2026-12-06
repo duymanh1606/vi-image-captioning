@@ -1,4 +1,3 @@
-// Gọi API bằng openapi-fetch, kiểu sinh từ docs/openapi.json (npm run gen:api). Mọi lỗi -> ApiError.
 import createClient from "openapi-fetch";
 import type { components, paths } from "./schema";
 
@@ -14,7 +13,6 @@ export type ErrorInfo = Schemas["ErrorInfo"];
 export type UiConfig = Schemas["UiConfig"];
 export type Split = NonNullable<Schemas["SearchRequest"]["split"]>;
 
-/** Lỗi thống nhất (docs/PLAN_C_api.md mục 3.5). status 0 = không tới được máy chủ. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;

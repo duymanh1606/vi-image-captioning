@@ -1,5 +1,3 @@
-# CNN (ResNet-101) + Transformer: đối chứng, chỉ khác decoder so với baseline CNN + LSTM.
-#   python -m training.train --config config/train/cnn_trf.yaml
 arch: vit_trf
 encoder: resnet101
 data_dir: storage/datasets/merged_clean

@@ -1,18 +1,3 @@
-"""Chuyển checkpoint CNN + LSTM do B train (định dạng riêng) sang định dạng chung của repo.
-
-    python -m model.convert_cnn_lstm      # storage/models/sources/best_model_cnn_lstm.zip -> storage/models/checkpoints/cnn_lstm/best.pt
-
-Checkpoint của B chỉ có {"encoder_state_dict", "decoder_state_dict", "optimizer_state_dict"}: không có "arch",
-"config", và KHÔNG kèm vocab. Kiến trúc trùng CNNLSTMCaptioner (ResNet-101, enc 512, embed 256, LSTM 512), chỉ khác
-tên khoá:  encoder.resnet.* -> encoder.*,  encoder.project.* -> proj.0.*  (decoder giữ nguyên tên).
-
-Vocab của B được dựng lại từ dữ liệu train (B không dùng vocab.json chung của nhóm):
-    <pad> <bos> <eos> <unk> + các âm tiết có tần suất >= 5 trong captions_train.json, theo THỨ TỰ XUẤT HIỆN ĐẦU TIÊN
-    (tách âm tiết bằng model.tokenizer.tokenize). Embedding của B cấp phát 10000 hàng nhưng chỉ ~1190 hàng được dùng.
-Kiểm chứng: các hàng embedding có trạng thái Adam khác 0 trùng đúng với các id xuất hiện ở đầu vào decoder
-(trừ <pad>, <eos>), và greedy trên val cho CIDEr ~1.06; vocab sai (vd sắp xếp alphabet) cho CIDEr ~0.
-Phần hàng thừa (id >= len(vocab)) của embedding / fc được cắt bỏ: kết quả giải mã không đổi.
-"""
 import argparse
 import json
 from collections import Counter
@@ -48,7 +33,6 @@ def convert(src, data_dir):
     for k in ["embedding.weight", "fc.weight", "fc.bias"]:
         sd[k] = sd[k][:n]
 
-    # kiểm tra: id lớn nhất mà B từng dùng ở đầu vào phải nằm trong vocab dựng lại
     opt = raw.get("optimizer_state_dict", {}).get("state", {})
     for s in opt.values():
         if s["exp_avg_sq"].shape == raw["decoder_state_dict"]["embedding.weight"].shape:

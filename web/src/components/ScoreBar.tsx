@@ -2,7 +2,6 @@ import { fmtScore } from "../lib/format";
 
 const SEGMENTS = 5;
 
-/** Điểm xếp hạng (reranker nếu bật, không thì cosine) dạng 5 vạch + số. Chỉ so được trong cùng một model. */
 export function ScoreBar({ score }: { score: number }) {
   const filled = Math.round(Math.min(1, Math.max(0, score)) * SEGMENTS);
   return (

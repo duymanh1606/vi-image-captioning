@@ -1,24 +1,3 @@
-"""[CẦN GPU - chạy trên Kaggle] Sinh caption cho toàn bộ ảnh bằng 1 mô hình -> captions/<model>.jsonl.
-
-    python -m retrieval.caption_corpus --model vit_trf  --ckpt storage/models/checkpoints/vit_s2/best.pt
-    python -m retrieval.caption_corpus --model cnn_trf  --ckpt storage/models/checkpoints/cnn_trf/best.pt
-    python -m retrieval.caption_corpus --model cnn_lstm --ckpt storage/models/checkpoints/cnn_lstm/best.pt
-    python -m retrieval.caption_corpus --model qwen --qwen Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit
-
-Nhiều caption mỗi ảnh (tăng recall: ảnh có nhiều cách tả, ảnh trùng caption top-1 vẫn tách được nhau):
-    python -m retrieval.caption_corpus --model vit_trf --ckpt storage/models/checkpoints/vit_s2/best.pt --n_captions 5
-    -> mỗi dòng thêm "captions" (n-best, câu đầu giữ nguyên caption cũ nếu đã có). Chạy được trên corpus 1 câu sẵn có:
-       ảnh chưa đủ n câu được sinh lại và ghi nối thêm (dòng sau thắng). Sau đó index lại với --recreate.
-    Qwen không có n-best -> vẫn 1 câu / ảnh.
-
-Thứ tự test -> val -> train (xong test là chấm recall được); --splits test để chỉ làm test.
-Ghi từng dòng ngay khi xong -> bị ngắt thì chạy lại đúng lệnh, ảnh đã có caption được bỏ qua.
-Dùng đúng caption() của inference (beam 3, chế độ short, hậu xử lý) -> caption dùng để tìm = caption ứng dụng hiển thị.
-
-Đây là "encoder ảnh của model M" trong cách caption-rồi-so-chữ, lấy qua cổng retrieval.ports.get_captioner():
-có tầng model của A (model.registry) thì dùng của A (--ckpt/--qwen thành tham số ghi đè, có thể bỏ),
-chưa có thì dùng adapter tạm chạy code sẵn có trong repo (cần --ckpt hoặc --qwen).
-"""
 import argparse
 import json
 import time
@@ -52,7 +31,6 @@ def main():
     out = corpus_path(a.model, a.captions_dir)
     old = {r["image_id"]: r for r in read_corpus(out)}
     n = max(1, a.n_captions)
-    # đã chạy n-best (có trường "captions", kể cả khi beam chỉ ra ít hơn n câu khác nhau) thì xong
     done = {i for i, r in old.items() if n == 1 or "captions" in r}
     images = load_images(a.data_dir, a.splits)
     order = {s: i for i, s in enumerate(a.splits)}
@@ -72,7 +50,7 @@ def main():
         for im in tqdm(todo, unit="ảnh", mininterval=5):
             try:
                 texts = caption_many(captioner, Path(a.data_dir) / "images" / im["file_name"], n)
-            except OSError as e:                     # thiếu file / ảnh hỏng: bỏ qua, không dừng cả lượt chạy
+            except OSError as e:
                 failed.append(im["file_name"])
                 tqdm.write(f"lỗi {im['file_name']}: {e}")
                 continue
@@ -80,7 +58,7 @@ def main():
                 empty += 1
                 continue
             prev = old.get(im["image_id"])
-            if prev:                                 # giữ câu hiển thị cũ làm câu đầu
+            if prev:
                 texts = [prev["caption"]] + [t for t in texts if t.lower() != prev["caption"].lower()]
             row = {"image_id": im["image_id"], "file_name": im["file_name"], "caption": texts[0]}
             if n > 1:

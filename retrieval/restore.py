@@ -1,22 +1,3 @@
-"""Nạp vector DB đã dựng sẵn (storage/vector_db/vector_db.zip từ Kaggle / Colab) vào máy này, KHÔNG nhúng lại caption nào.
-
-    python -m retrieval.restore                                             # zip mặc định -> storage/vector_db/qdrant (bản cũ đổi tên .bak-<giờ>)
-    python -m retrieval.restore vector_db.zip --url http://localhost:6333   # chép vector vào Qdrant server (Docker)
-    python -m retrieval.restore vector_db.zip --check                       # chỉ kiểm tra, không ghi gì
-    python -m retrieval.restore path/to/vector_db_dir                       # nguồn là thư mục cũng được
-
-Trước khi ghi, mọi collection trong nguồn phải qua kiểm tra (sai 1 cái là dừng, DB đích giữ nguyên):
-    - tên collection đúng schema <model>__<encoder>, model có trong PORTS (retrieval/registry.py)
-    - caption trong DB khớp đúng captions/<model>.jsonl (bỏ qua nếu máy này không có file đó, hoặc --no_captions)
-    - image_id / file_name / split khớp storage/datasets/merged_clean, vector đã chuẩn hoá L2, số chiều thống nhất
-Vì sao cần: nhúng lại 5 model x 8.174 caption bằng bge-m3 mất ~40 phút trên CPU, còn chép vector chỉ vài chục giây.
-
-Đích local: giải nén cạnh thư mục đích rồi đổi tên (nguyên tử). API đang mở DB cũ thì bị từ chối thay vì làm hỏng DB.
-Đích server: mỗi collection được upsert theo lô, xoá điểm thừa, ghi file tiến độ <status_dir>/<collection>.json giống
-retrieval.index -> API đang chạy thấy "đang nạp x%" rồi tự mở cổng. Chạy lại bao nhiêu lần cũng được.
---fetch_encoder: tải luôn text encoder (và reranker nếu có --reranker, vd BAAI/bge-reranker-v2-m3) vào cache
-HuggingFace (Docker: app chạy offline, cần model có sẵn).
-"""
 import argparse
 import hashlib
 import json
@@ -37,7 +18,7 @@ from retrieval.registry import PORTS
 from retrieval.reranker import DEFAULT_RERANKER
 from retrieval.store import SEP, VectorStore, parse_collection
 
-MARKER = "restored_from.json"        # trong thư mục DB local: nguồn đã nạp, để lần sau bỏ qua nếu không đổi
+MARKER = "restored_from.json"
 BATCH = 512
 
 
@@ -50,7 +31,6 @@ def sha256(path, chunk=1 << 22):
 
 
 def fingerprint(src):
-    """Định danh nguồn: sha256 của zip, hoặc của meta.json + status/*.json nếu nguồn là thư mục."""
     src = Path(src)
     if src.is_file():
         return {"source": src.name, "sha256": sha256(src), "bytes": src.stat().st_size}
@@ -69,7 +49,6 @@ def already_restored(src_fp, db):
 
 
 def extract(zip_path, into):
-    """Giải nén zip vào thư mục `into`. Zip có thể chứa thẳng meta.json hoặc 1 thư mục bọc ngoài (vd vector_db/)."""
     with zipfile.ZipFile(zip_path) as z:
         for n in z.namelist():
             if n.startswith("/") or ".." in Path(n).parts:
@@ -79,13 +58,11 @@ def extract(zip_path, into):
     if not metas:
         raise SystemExit(f"{zip_path}: không có meta.json -> không phải thư mục Qdrant local")
     root = metas[0].parent
-    (root / ".lock").unlink(missing_ok=True)       # khoá của máy đã dựng DB, không có ý nghĩa ở đây
+    (root / ".lock").unlink(missing_ok=True)
     return root
 
 
-# ---------------------------------------------------------------- kiểm tra
 def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captions=True):
-    """-> ([info mỗi collection], [lỗi]). Đọc toàn bộ điểm của nguồn (8.174 x 5, vài giây)."""
     images = load_images(data_dir) if data_dir and Path(data_dir).exists() else None
     if images is None:
         print(f"  (không có {data_dir}: bỏ qua kiểm tra image_id / file_name)")
@@ -108,7 +85,7 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
                 "multi": multi}
         infos.append(info)
         errs = []
-        vecs = [v for p in recs for v in (p.vector if multi else [p.vector])]     # multivector: mọi vector của mọi ảnh
+        vecs = [v for p in recs for v in (p.vector if multi else [p.vector])]
         V = np.asarray(vecs, np.float32).reshape(len(vecs), -1)
         if V.shape[1] != dim:
             errs.append(f"vector {V.shape[1]} chiều, collection khai báo {dim}")
@@ -122,7 +99,6 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
                 errs.append(f"{len(bad)} điểm không khớp {data_dir} (vd image_id {bad[:3]})")
         cpath = corpus_path(model, captions_dir)
         if use_captions and cpath.exists():
-            # multivector: so cả n-best; corpus đổi giữa 1 câu và n-best cũng tính là lệch
             got = (lambda pl: tuple(pl.get("captions") or [])) if multi else (lambda pl: (pl.get("caption"),))
             corpus = {r["image_id"]: tuple(row_captions(r)) for r in read_corpus(cpath)}
             diff = [p.id for p in recs if corpus.get(p.id) != got(p.payload)]
@@ -140,12 +116,10 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
     return infos, errors
 
 
-# ---------------------------------------------------------------- ghi
 def restore_local(src_root, db, fp, keep_backup=True):
-    """Đổi thư mục: src_root (đã kiểm tra) -> db. Bản cũ đổi tên db.bak-<giờ> (hoặc xoá nếu keep_backup=False)."""
     db = Path(db)
     if db.exists():
-        try:                                       # thư mục đang bị API / index mở -> dừng, không đụng vào
+        try:
             VectorStore(db).close()
         except RuntimeError as e:
             raise SystemExit(f"{db} đang bị process khác mở ({e}). Dừng API / retrieval.index rồi chạy lại.") from e
@@ -202,10 +176,6 @@ def restore_server(src_store, infos, url, status_dir, batch=BATCH):
 
 
 def fetch_encoder(name, kind="text encoder"):
-    """Tải đúng các file sentence-transformers cần vào cache HF rồi nạp thử ở chế độ offline (kind: "text encoder"
-    -> get_text_encoder, "reranker" -> get_reranker).
-    Không nạp thẳng khi đang online: repo chỉ có pytorch_model.bin (vd bge-m3) thì transformers mở luồng nền tải thêm
-    bản model.safetensors (~2,3 GB) và process đứng chờ luồng đó tới khi tải xong."""
     import os
     import subprocess
 
@@ -253,7 +223,6 @@ def main():
         print(f"{a.db} đã nạp từ {src.name} (sha256 {fp['sha256'][:12]}), bỏ qua. --force để nạp lại.")
         return
 
-    # giải nén cạnh đích (cùng ổ đĩa -> đổi tên được), server thì vào thư mục tạm của hệ thống
     tmp_parent = Path(a.db).resolve().parent if not a.url else None
     with tempfile.TemporaryDirectory(prefix=".restore-", dir=tmp_parent) as tmp:
         if src.is_file():

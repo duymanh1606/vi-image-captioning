@@ -9,7 +9,7 @@ import "./index.css";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // chỉ thử lại khi mất kết nối / hệ thống đang khởi động; lỗi tham số thì không
+
       retry: (n, e) => e instanceof ApiError && (e.status === 0 || e.status === 503) && n < 2,
       refetchOnWindowFocus: false,
     },

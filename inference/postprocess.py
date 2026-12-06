@@ -1,14 +1,9 @@
-"""Hậu xử lý dùng chung cho cả 2 mô hình (T13): chuẩn câu (BR-05), lọc từ cấm (BR-07), cờ tin cậy thấp (BR-09).
-
-    from inference.postprocess import postprocess
-    caps, low = postprocess([{"text": "một người đang chạy xe máy .", "confidence": 0.6}])
-"""
 import re
 import unicodedata
 from pathlib import Path
 
-LOW_CONF_THRESHOLD = 0.35          # chỉnh lại sau khi xem phân bố confidence trên val
-BANNED_FILE = Path(__file__).with_name("banned_words.txt")   # mỗi dòng 1 từ/cụm từ cấm, chữ thường
+LOW_CONF_THRESHOLD = 0.35
+BANNED_FILE = Path(__file__).with_name("banned_words.txt")
 
 
 def load_banned(path=BANNED_FILE):
@@ -32,8 +27,6 @@ def contains_banned(text, banned):
 
 
 def postprocess(captions, low_conf_threshold=LOW_CONF_THRESHOLD, banned=None):
-    """captions: [{"text", "confidence"}] đã xếp từ tốt đến kém.
-    Trả (captions đã chuẩn hoá + bỏ câu có từ cấm + đánh lại rank, low_confidence)."""
     banned = load_banned() if banned is None else banned
     out = []
     for c in captions:

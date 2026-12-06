@@ -7,7 +7,6 @@ export function optionText(m: ModelInfo): string {
   return extra.length ? `${m.label} — ${extra.join(" · ")}` : m.label;
 }
 
-/** Chọn 1 model (màn Tìm kiếm). Model không tìm được thì mờ, không chọn được, kèm lý do (mục 5.3). */
 export function ModelPicker({
   models,
   value,
@@ -36,7 +35,6 @@ export function ModelPicker({
   );
 }
 
-/** Chọn nhiều model (màn So sánh), tối đa `max`. */
 export function ModelToggles({
   models,
   selected,
@@ -51,7 +49,7 @@ export function ModelToggles({
   const full = selected.length >= max;
   const toggle = (code: string) => {
     const next = selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code];
-    // giữ thứ tự cột theo thứ tự API trả về
+
     onChange(models.map((m) => m.code).filter((c) => next.includes(c)));
   };
   return (

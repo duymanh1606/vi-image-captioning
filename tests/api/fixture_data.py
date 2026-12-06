@@ -1,16 +1,3 @@
-"""Bộ dữ liệu giả 12 ảnh + vector DB tạm (encoder hash) -> test không cần data/, mạng hay GPU.
-Dùng chung cho pytest (conftest.py) và test đầu-cuối của giao diện (web/tests/e2e):
-
-    python -m tests.api.fixture_data serve --port 8765 --web web/dist
-
-Trạng thái các cổng trong DB tạm:
-    human          open           caption người viết cho cả 12 ảnh
-    vit_trf        partial        chỉ 3 ảnh test, mỗi ảnh 2 caption (n-best -> collection multivector)
-    cnn_trf        misconfigured  collection 8 chiều, encoder hash cho 512 chiều
-    qwen           indexing       có 6 ảnh, file tiến độ đang "running"
-    cnn_lstm       closed         chưa có collection
-    qwen_zeroshot  closed
-"""
 import argparse
 import json
 import os
@@ -37,7 +24,6 @@ def refs(i):
     return [f"Một {SUBJECTS[i]}.", f"Có {SUBJECTS[i]} trong ảnh.", f"Bức ảnh chụp {SUBJECTS[i]}."]
 
 
-# caption thứ 2 của vit_trf: không chung từ nào với caption đầu -> chỉ tìm ra được nhờ n-best
 ALT = {9: "chiếc dù đen trong cơn giông", 10: "động vật bốn chân phi nước đại", 11: "toà chung cư kính phản chiếu"}
 
 
@@ -51,7 +37,6 @@ def write_jsonl(path, ids, caption, captions=None):
 
 
 def build(root):
-    """Dựng data/, captions/, vector_db/ giả trong root (trạng thái cổng như docstring)."""
     root = Path(root)
     data = root / "data"
     (data / "images").mkdir(parents=True)
@@ -75,7 +60,7 @@ def build(root):
     enc = get_text_encoder("hash")
     for m in ("human", "vit_trf", "qwen"):
         index_model(store, enc, m, caps, data, status_dir=status)
-    name = store.ensure("cnn_trf", "hash", 8)                   # sai số chiều có chủ đích
+    name = store.ensure("cnn_trf", "hash", 8)
     v = np.ones((3, 8), np.float32) / np.sqrt(8)
     store.upsert(name, [{"image_id": i, "file_name": f"img_{i:03d}.jpg", "caption": "x"} for i in range(3)], v)
     store.close()

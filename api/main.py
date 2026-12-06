@@ -1,11 +1,3 @@
-"""Ứng dụng FastAPI. Chạy từ thư mục gốc repo:
-
-    uvicorn api.main:app --port 8000                  # tài liệu tự sinh: http://localhost:8000/docs
-    VIC_TEXT_ENCODER=hash uvicorn api.main:app --reload
-
-Qdrant local chỉ cho 1 process mở thư mục DB: đang chạy API thì không chạy được retrieval.index (và ngược lại),
-trừ khi dùng Qdrant server (VIC_QDRANT_URL). Cấu hình: api/config.py.
-"""
 import logging
 from contextlib import asynccontextmanager
 
@@ -62,7 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     errors.install(app)
     for r in (health, config, models, search, images):
         app.include_router(r.router)
-    web.install(app, settings.web_dir)              # sau cùng: route bắt mọi đường dẫn không phải /api
+    web.install(app, settings.web_dir)
     return app
 
 

@@ -1,4 +1,3 @@
-// TanStack Query: cache /api/models, trạng thái tải / lỗi, huỷ request cũ khi khoá (câu, model...) đổi.
 import { useQuery } from "@tanstack/react-query";
 import {
   compareModels,
@@ -12,7 +11,6 @@ import {
 
 export const MODELS_KEY = ["models"] as const;
 
-/** Chỉ dùng khi chưa tải xong / backend cũ không có GET /api/config. Giá trị thật: config/app.yaml (mục ui, limits). */
 export const FALLBACK_UI: UiConfig = {
   search_k: 12,
   compare_k: 8,
@@ -24,7 +22,6 @@ export const FALLBACK_UI: UiConfig = {
   examples: [],
 };
 
-/** Thông số giao diện từ server. ready = đã có câu trả lời (kể cả lỗi -> dùng FALLBACK_UI). */
 export function useUiConfig() {
   const q = useQuery({
     queryKey: ["config"],
@@ -41,12 +38,11 @@ export function useModels() {
     queryKey: MODELS_KEY,
     queryFn: ({ signal }) => fetchModels(signal),
     staleTime: ui.models_poll_ms,
-    // có model đang nạp thì gọi lại để cập nhật tiến độ, không thì thôi (mục 5.3)
+
     refetchInterval: (q) => (q.state.data?.models.some((m) => m.state === "indexing") ? ui.models_poll_ms : false),
   });
 }
 
-// chờ có cấu hình rồi mới tìm: không thì request đầu đi với k dự phòng rồi lại tìm lần nữa với k thật
 export function useSearch(query: string, model: string | null, split: Split | null, k?: number) {
   const { ui, ready } = useUiConfig();
   const kk = k ?? ui.search_k;

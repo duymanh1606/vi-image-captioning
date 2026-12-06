@@ -1,15 +1,3 @@
-# Chạy ứng dụng tìm ảnh bằng Docker (docs/PLAN_C_api.md mục 8). Từ thư mục gốc repo:
-#
-#   docker compose up -d qdrant
-#   docker compose --profile restore run --rm restore               # chép vector từ storage/vector_db/vector_db.zip (~30s)
-#   docker compose up -d app                                        # giao diện http://localhost:8000, API /docs
-# (hoặc gộp cả 3: python -m pipeline docker)
-#
-# Cần có trên máy: storage/datasets/merged_clean/ (ảnh + captions_*.json), captions/<mã>.jsonl và
-# storage/vector_db/vector_db.zip (python -m pipeline pack ở máy cũ để chép sang). Trong container dùng đúng các đường
-# dẫn mặc định của retrieval/paths.py (/app/storage/...). Cấu hình: config/*.yaml (mount vào /app/config).
-# Không có zip: thay bước restore bằng `docker compose --profile index run --rm indexer` (nhúng lại từ captions/,
-# ~8 phút mỗi model trên CPU).
 name: vic
 
 x-app: &app-image
@@ -18,10 +6,10 @@ x-app: &app-image
 
 services:
   qdrant:
-    image: qdrant/qdrant:v1.20.3            # cùng minor với qdrant-client 1.20.0
+    image: qdrant/qdrant:v1.20.3
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${VIC_QDRANT_PORT:-6333}:6333"   # chỉ để xem từ máy host (dashboard, retrieval.registry --url)
+      - "127.0.0.1:${VIC_QDRANT_PORT:-6333}:6333"
     volumes:
       - qdrant_storage:/qdrant/storage
     healthcheck:
@@ -30,8 +18,6 @@ services:
       timeout: 3s
       retries: 20
 
-  # chạy 1 lần (và mỗi khi có vector_db.zip mới). Kiểm tra zip khớp captions/ rồi chép vector vào Qdrant, kèm tải
-  # text encoder vào hf_cache (app chạy offline). Chạy lại bao nhiêu lần cũng được.
   restore:
     <<: *app-image
     profiles: ["restore"]
@@ -50,12 +36,11 @@ services:
       - status:/app/vector_db/status
       - hf_cache:/hf
 
-  # không có zip: nhúng lại từ captions/. Chạy 1 lần (và mỗi khi captions/ đổi). Bị ngắt thì chạy lại đúng lệnh: retrieval.index chạy tiếp được.
   indexer:
     <<: *app-image
     profiles: ["index"]
     healthcheck:
-      disable: true                          # không chạy web server: bỏ healthcheck kế thừa từ image
+      disable: true
     depends_on:
       qdrant:
         condition: service_healthy
@@ -65,8 +50,8 @@ services:
       - ./config:/app/config:ro
       - ./captions:/app/captions:ro
       - ./storage/datasets/merged_clean:/app/storage/datasets/merged_clean:ro
-      - status:/app/vector_db/status         # tiến độ index, app đọc để báo "đang nạp x%"
-      - hf_cache:/hf                         # lần đầu tải bge-m3 (~2,3 GB) vào đây
+      - status:/app/vector_db/status
+      - hf_cache:/hf
 
   app:
     <<: *app-image
@@ -79,15 +64,14 @@ services:
     environment:
       VIC_QDRANT_URL: http://qdrant:6333
       VIC_STATUS_DIR: /app/vector_db/status
-      # để trống = theo config/app.yaml; đặt biến môi trường trên máy host để ghi đè
       VIC_DEFAULT_MODEL: ${VIC_DEFAULT_MODEL:-}
       VIC_HIDDEN_MODELS: ${VIC_HIDDEN_MODELS:-}
-      VIC_RERANKER: ${VIC_RERANKER:-}        # bật reranker thì cần chạy restore với --reranker (tải sẵn vào hf_cache)
-      HF_HUB_OFFLINE: "1"                    # encoder đã có trong hf_cache (do indexer / restore tải): không cần mạng
+      VIC_RERANKER: ${VIC_RERANKER:-}
+      HF_HUB_OFFLINE: "1"
     volumes:
-      - ./config:/app/config:ro                # sửa config/*.yaml rồi restart, không phải build lại
+      - ./config:/app/config:ro
       - ./storage/datasets/merged_clean:/app/storage/datasets/merged_clean:ro
-      - ./storage/cache/thumbs:/app/storage/cache/thumbs   # ảnh thu nhỏ; thiếu thì tạo tại chỗ và lưu lại
+      - ./storage/cache/thumbs:/app/storage/cache/thumbs
       - status:/app/vector_db/status:ro
       - hf_cache:/hf
 

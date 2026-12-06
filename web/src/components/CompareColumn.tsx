@@ -15,7 +15,6 @@ type Props = {
   onOpen: (index: number) => void;
 };
 
-/** Một cột của màn So sánh: trạng thái riêng (đang tải / lỗi / kết quả). */
 export function CompareColumn({ code, info, column, loading, k, shared, hovered, onHover, onOpen }: Props) {
   const label = column?.model_label ?? info?.label ?? code;
   const status = columnStatus(info, column);

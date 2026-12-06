@@ -1,24 +1,3 @@
-"""Huấn luyện / đánh giá mọi mô hình captioning bằng một script (T12, T14). Chạy từ thư mục gốc repo.
-
---arch cnn_lstm  CNN + LSTM attention (baseline của B), encoder mặc định resnet101
---arch vit_trf   CLIP ViT + Transformer decoder (mô hình chính của C)
-                 --encoder resnet101 -> bản đối chứng CNN + Transformer (cùng CNN với baseline)
-
-Baseline CNN + LSTM:
-    python -m training.train --arch cnn_lstm --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/cnn_lstm --epochs 15
-ViT + Transformer, giai đoạn 1 (đóng băng encoder) rồi giai đoạn 2 (mở 4 lớp cuối, lr encoder nhỏ):
-    python -m training.train --arch vit_trf --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/vit_s1 --epochs 15
-    python -m training.train --arch vit_trf --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/vit_s2 \
-        --init storage/models/checkpoints/vit_s1/best.pt --unfreeze_last 4 --epochs 5 --lr 1e-4 --enc_lr 1e-5 --warmup 200
-Chấm trên test bằng beam search + xuất kết quả cho A (kiến trúc tự đọc từ checkpoint):
-    python -m training.train --data_dir storage/datasets/merged_clean --out_dir storage/models/checkpoints/vit_s2 \
-        --init storage/models/checkpoints/vit_s2/best.pt --eval_only --split test --beam 3
-Bị ngắt giữa chừng (Colab): chạy lại đúng lệnh cũ, thêm --resume <out_dir>/last.pt
-
-Bộ tham số dựng sẵn ở config/train/*.yaml (khoá = tên tham số, bỏ "--"); gõ thêm tham số trên dòng lệnh để ghi đè:
-    python -m training.train --config config/train/vit_s2.yaml
-    python -m training.train --config config/train/vit_s2.yaml --epochs 3 --out_dir /content/thu
-"""
 import argparse
 import json
 import math
@@ -102,7 +81,6 @@ def main():
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
-    # --- mô hình + vocab
     src = a.resume or a.init
     if src:
         model, ckpt = load_captioner(src)
@@ -136,7 +114,6 @@ def main():
     train_dl = loader(mk("train", True), True)
     val_dl = loader(mk("val", False), False)
 
-    # --- tối ưu: decoder lr lớn, encoder (nếu mở) lr nhỏ
     model.set_trainable_encoder(a.unfreeze_last)
     dec_params = [p for n, p in model.named_parameters() if not n.startswith("encoder.")]
     enc_params = [p for p in model.encoder.parameters() if p.requires_grad]
@@ -171,7 +148,6 @@ def main():
                 loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)).float(), ids[:, 1:].reshape(-1),
                                        ignore_index=Vocab.PAD_ID, label_smoothing=a.label_smoothing)
                 if use_att_reg:
-                    # doubly stochastic attention: mỗi vùng ảnh được chú ý tổng cộng ~1 lần qua các bước thật
                     real = ids[:, 1:].ne(Vocab.PAD_ID).unsqueeze(2).float()
                     loss = loss + a.alpha_c * ((1.0 - (alphas.float() * real).sum(1)) ** 2).mean()
             opt.zero_grad(set_to_none=True)

@@ -1,4 +1,3 @@
-"""config/*.yaml: loader, thứ tự ưu tiên env > YAML, GET /api/config, training.train --config."""
 import pytest
 
 from api.config import Settings
@@ -22,7 +21,6 @@ def test_env_overrides_yaml():
     api = settings.section("api")
     assert Settings.from_env({}).default_model == api["default_model"]
     assert Settings.from_env({"VIC_DEFAULT_MODEL": "qwen"}).default_model == "qwen"
-    # biến rỗng (docker-compose đặt ${VIC_X:-}) = không ghi đè
     s = Settings.from_env({"VIC_DEFAULT_MODEL": "", "VIC_RERANKER": "", "VIC_HIDDEN_MODELS": ""})
     assert s.default_model == api["default_model"] and s.hidden_models == tuple(api["hidden_models"] or ())
     assert Settings.from_env({"VIC_RERANKER": "none"}).reranker is None
@@ -61,10 +59,10 @@ def test_train_config(tmp_path):
     from training.train import get_args
     a = get_args(["--config", "config/train/vit_s2.yaml"])
     assert a.unfreeze_last == 4 and a.lr == 1e-4 and a.init.endswith("vit_s1/best.pt")
-    assert get_args(["--config", "config/train/vit_s2.yaml", "--epochs", "2"]).epochs == 2   # dòng lệnh ghi đè
+    assert get_args(["--config", "config/train/vit_s2.yaml", "--epochs", "2"]).epochs == 2
     bad = tmp_path / "bad.yaml"
     bad.write_text("data_dir: x\nout_dir: y\nlearning_rate: 1\n", encoding="utf-8")
     with pytest.raises(SystemExit):
         get_args(["--config", str(bad)])
-    with pytest.raises(SystemExit):                                   # thiếu data_dir / out_dir
+    with pytest.raises(SystemExit):
         get_args(["--epochs", "1"])

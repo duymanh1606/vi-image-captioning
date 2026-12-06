@@ -1,36 +1,3 @@
-"""Cổng mô hình: hợp đồng giữa tầng chỉ mục & truy hồi (B) và tầng model (A).
-
-Mọi code của B chỉ gọi 2 hàm này, không import thẳng code mô hình:
-
-    get_captioner(code, **overrides) -> Captioner
-        .code                         mã model: cnn_lstm / vit_trf / cnn_trf / qwen ...
-        .caption(image_path) -> str   1 câu tiếng Việt cho 1 ảnh ("" nếu không sinh được)
-
-        .captions(image_path, n)      TUỲ CHỌN: n-best khác nhau, câu đầu = caption() (cho --n_captions)
-                                      không có thì dùng [caption()] -> mô hình đó chỉ có 1 câu / ảnh
-
-    get_text_encoder(name) -> TextEncoder
-        .name                         tên encoder, ghi vào tên collection (vd "BAAI/bge-m3")
-        .dim                          số chiều vector
-        .encode(list[str]) -> np.ndarray float32 (n, dim), mỗi hàng chuẩn hoá L2, kết quả cố định giữa các lần gọi
-
-    get_reranker(name) -> Reranker      xếp lại top ứng viên lúc tìm (cross-encoder, xem retrieval/reranker.py)
-        .name
-        .score(query, list[str]) -> np.ndarray float32 (n,), càng cao càng khớp
-
-Ai cung cấp (provider), tự chọn lúc chạy:
-    1. Tầng model của A: module `model.registry` có 2 hàm cùng tên, cùng chữ ký ở trên -> dùng luôn, B không sửa gì.
-       (đổi tên module bằng biến môi trường VIC_MODEL_PROVIDER=<module>)
-    2. Chưa có module đó -> adapter tạm của B, chạy bằng code sẵn có của repo:
-       inference.caption.CaptionModel (cần ckpt=...), inference.qwen_caption.QwenCaptioner (cần qwen=...),
-       sentence-transformers / "hash" cho text encoder và reranker.
-       Ép dùng adapter tạm: VIC_MODEL_PROVIDER=builtin
-
-Kiểm tra một provider có khớp cổng không (A chạy lệnh này trước khi bàn giao):
-    python -m retrieval.ports                                             # đang dùng provider nào
-    python -m retrieval.ports --check --text_encoder hash
-    python -m retrieval.ports --check --text_encoder BAAI/bge-m3 --captioner vit_trf --ckpt storage/models/checkpoints/vit_s2/best.pt
-"""
 import argparse
 import importlib
 import os
@@ -65,9 +32,7 @@ class Reranker(Protocol):
     def score(self, query: str, texts: list) -> np.ndarray: ...
 
 
-# ---------------- adapter tạm của B (dùng code sẵn có trong repo) ----------------
 class RepoCaptioner:
-    """cnn_lstm / vit_trf / cnn_trf: đúng caption() mà API dùng (beam 3, chế độ short, hậu xử lý)."""
 
     def __init__(self, code, ckpt, beam=3, mode="short", rep_penalty=1.2):
         from inference.caption import CaptionModel
@@ -115,24 +80,21 @@ def builtin_reranker(name):
 
 
 def caption_many(captioner, image_path, n):
-    """n-best của 1 ảnh; captioner không có .captions() (vd Qwen) -> [caption()]."""
     if n > 1 and hasattr(captioner, "captions"):
         return [t for t in captioner.captions(image_path, n) if t]
     text = captioner.caption(image_path)
     return [text] if text else []
 
 
-# ---------------- chọn provider ----------------
 @lru_cache(maxsize=None)
 def provider():
-    """Module của A nếu có, None nếu dùng adapter tạm. Lỗi BÊN TRONG module của A (thiếu thư viện...) không bị nuốt."""
     name = os.environ.get("VIC_MODEL_PROVIDER", DEFAULT_PROVIDER)
     if name == "builtin":
         return None
     try:
         return importlib.import_module(name)
     except ModuleNotFoundError as e:
-        if name == e.name or name.startswith(f"{e.name}."):    # chính module provider chưa tồn tại
+        if name == e.name or name.startswith(f"{e.name}."):
             return None
         raise
 
@@ -149,19 +111,16 @@ def get_captioner(code, **overrides) -> Captioner:
 
 @lru_cache(maxsize=None)
 def get_text_encoder(name) -> TextEncoder:
-    """Nạp lười, mỗi tên chỉ nạp 1 lần trong process."""
     p = provider()
     return p.get_text_encoder(name) if p else builtin_text_encoder(name)
 
 
 @lru_cache(maxsize=None)
 def get_reranker(name) -> Reranker:
-    """Nạp lười, mỗi tên 1 lần. Provider của A không có get_reranker thì dùng adapter tạm."""
     p = provider()
     return p.get_reranker(name) if p and hasattr(p, "get_reranker") else builtin_reranker(name)
 
 
-# ---------------- kiểm tra khớp cổng ----------------
 def check_text_encoder(enc, name):
     a, b = "một con chó đang chạy trên bãi biển", "Hai người đàn ông đi xe máy trên phố."
     v = enc.encode([a, b])

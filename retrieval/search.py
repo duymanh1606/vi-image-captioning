@@ -1,33 +1,3 @@
-"""Hàm tìm kiếm cho tầng API (C): câu tiếng Việt + model M -> danh sách ảnh kèm điểm.
-
-    from retrieval.search import Retriever
-    r = Retriever(paths.DB)                          # hoặc Retriever(url="http://localhost:6333")
-    r.ports()       # MỌI cổng đã khai báo, kể cả chưa mở -> dropdown (cổng chưa mở hiện mờ, không chọn được)
-                    # {"vit_trf": {"label", "state", "searchable", "collection", "text_encoder", "dim", "count", "total"}, ...}
-                    # state: closed / indexing / partial / open (xem retrieval/registry.py)
-    r.models()      # chỉ cổng tìm được: {"cnn_lstm": {"collection", "text_encoder", "dim", "count", "state"}, ...}
-    r.search("hai con chó chạy trên bãi biển", model="vit_trf", k=10)
-    # {"query", "model", "text_encoder", "reranker", "k", "results": [{"rank", "image_id", "file_name", "score",
-    #   "dense_score", "rerank_score", "caption", "matched_caption", "split", "source"}],
-    #   "latency_ms": {"encode", "search", "rerank", "total"}}
-
-    Rerank (2 tầng): tìm vector lấy top rerank_top ứng viên -> cross-encoder chấm lại (câu truy vấn, caption) -> top k.
-    r = Retriever(paths.DB, reranker="BAAI/bge-reranker-v2-m3")   # bật mặc định cho mọi lời gọi
-    r.search(..., rerank=False)                                      # tắt riêng 1 lời gọi (rerank=True: bật)
-
-    python -m retrieval.search "một người đàn ông đi xe máy trên phố" --model vit_trf --k 5
-    python -m retrieval.search "một người đàn ông đi xe máy trên phố" --model vit_trf --rerank
-    python -m retrieval.search --list           # cổng tìm được
-    python -m retrieval.search --ports          # mọi cổng + trạng thái
-
-Ràng buộc then chốt được kiểm tra ở đây: câu truy vấn luôn nhúng bằng ĐÚNG text encoder ghi trong tên collection của M,
-và số chiều encoder phải bằng số chiều collection.
-`dense_score` là cosine giữa câu truy vấn và caption M sinh cho ảnh (n-best: caption khớp nhất). `rerank_score` là điểm
-cross-encoder (sigmoid, 0..1), chỉ có khi rerank. `score` = điểm dùng để xếp hạng (rerank_score nếu rerank, không thì
-dense_score). `matched_caption` = caption khớp nhất trong n-best (theo reranker nếu rerank, không thì theo cosine; null
-khi ảnh chỉ có 1 caption hoặc dùng Qdrant server mà không rerank).
-Ảnh lưu ở <data_dir>/images/<file_name>.
-"""
 import argparse
 import json
 import time
@@ -49,8 +19,6 @@ RERANK_TOP = int(settings.section("retrieval").get("rerank_top", 50))
 
 
 def rerank_hits(rr, query, hits):
-    """hits [(image_id, cosine, payload)] -> [(image_id, cosine, payload, điểm rerank, caption khớp nhất)] đã xếp lại.
-    Mỗi ảnh lấy điểm cao nhất trên mọi caption của nó; caption trùng nhau (hay gặp) chỉ chấm 1 lần."""
     caps = [p.get("captions") or [p.get("caption") or ""] for _, _, p in hits]
     uniq = list(dict.fromkeys(c for cs in caps for c in cs))
     sc = dict(zip(uniq, rr.score(query, uniq).tolist())) if uniq else {}
@@ -58,7 +26,7 @@ def rerank_hits(rr, query, hits):
     for (iid, s, p), cs in zip(hits, caps):
         best = max(cs, key=lambda c: sc[c])
         out.append((iid, s, p, sc[best], best))
-    return sorted(out, key=lambda h: (h[3], h[1]), reverse=True)     # hoà điểm rerank -> theo cosine
+    return sorted(out, key=lambda h: (h[3], h[1]), reverse=True)
 
 
 class Retriever:
@@ -66,8 +34,8 @@ class Retriever:
                  total_images=None, reranker=None, rerank_top=RERANK_TOP):
         self.store = VectorStore(db, url)
         self.preferred_encoder = preferred_encoder
-        self.reranker, self.rerank_top = reranker, int(rerank_top)   # reranker: tên, None = mặc định không rerank
-        self.status_dir = Path(status_dir) if status_dir else Path(db) / "status"   # retrieval.index ghi vào <db>/status
+        self.reranker, self.rerank_top = reranker, int(rerank_top)
+        self.status_dir = Path(status_dir) if status_dir else Path(db) / "status"
         self.total_images = count_images() if total_images is None else total_images
         self._ports = None
 
@@ -75,9 +43,6 @@ class Retriever:
         self.store.close()
 
     def ports(self, refresh=False):
-        """MỌI cổng khai báo trong retrieval/registry.py, kể cả chưa mở, theo đúng thứ tự khai báo.
-        Mỗi model 1 collection; M có nhiều collection (thử nhiều encoder) thì ưu tiên collection có dữ liệu,
-        rồi tới preferred_encoder. Kết quả được nhớ lại; refresh=True để đọc lại DB."""
         if self._ports is None or refresh:
             best = {}
             for c in self.store.collections():
@@ -100,12 +65,10 @@ class Retriever:
         return self._ports
 
     def models(self, refresh=False):
-        """Chỉ các cổng tìm được (partial / open). Giữ dạng cũ cho tầng API, thêm "state"."""
         return {m: {k: p[k] for k in ("collection", "text_encoder", "dim", "count", "state")}
                 for m, p in self.ports(refresh).items() if p["searchable"]}
 
     def reranker_for(self, rerank=None):
-        """Tên reranker dùng cho 1 lời gọi: None -> theo self.reranker; True -> self.reranker hoặc mặc định; False -> tắt."""
         if rerank is None:
             return self.reranker
         return (self.reranker or DEFAULT_RERANKER) if rerank else None
@@ -116,15 +79,15 @@ class Retriever:
             raise ValueError("câu truy vấn rỗng")
         if not 1 <= int(k) <= MAX_K:
             raise ValueError(f"k phải trong [1, {MAX_K}]")
-        check_port(model)                                        # mã lạ -> UnknownPortError
+        check_port(model)
         info = self.ports()[model]
-        if not info["searchable"]:                               # có thể vừa mở xong (Qdrant server): đọc lại 1 lần
+        if not info["searchable"]:
             info = self.ports(refresh=True)[model]
         if not info["searchable"]:
             raise PortClosedError(f"cổng {model!r} ({info['label']}) chưa mở, trạng thái {info['state']}; "
                                   f"cổng tìm được: {sorted(self.models())}")
         t0 = time.perf_counter()
-        enc = get_text_encoder(info["text_encoder"])            # nạp lười, lần đầu chậm (tải/nạp model)
+        enc = get_text_encoder(info["text_encoder"])
         if enc.dim != info["dim"]:
             raise RuntimeError(f"{info['collection']}: {info['dim']} chiều nhưng encoder cho {enc.dim}")
         rr_name = self.reranker_for(rerank)
@@ -135,7 +98,7 @@ class Retriever:
         if rr_name:
             hits = rerank_hits(get_reranker(rr_name), query, hits)[:int(k)]
         else:
-            hits = [(iid, s, p, None, p.get("matched_caption")) for iid, s, p in hits]   # chỉ chế độ local
+            hits = [(iid, s, p, None, p.get("matched_caption")) for iid, s, p in hits]
         t3 = time.perf_counter()
         return {
             "query": query, "model": model, "text_encoder": info["text_encoder"], "reranker": rr_name, "k": int(k),
