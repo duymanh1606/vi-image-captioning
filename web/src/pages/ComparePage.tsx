@@ -12,7 +12,6 @@ import { useCompare, useModels, useUiConfig } from "../hooks/queries";
 import { fmtMs } from "../lib/format";
 import { parseSplit, withParams } from "../lib/url";
 
-/** Màn So sánh: /compare?q=...&models=vit_trf,cnn_trf,... Cùng một câu, mỗi model một cột. */
 export function ComparePage() {
   const [params, setParams] = useSearchParams();
   const q = (params.get("q") ?? "").trim();
@@ -23,7 +22,6 @@ export function ComparePage() {
   const list = useMemo(() => models.data?.models ?? [], [models.data]);
   const byCode = useMemo(() => new Map(list.map((m) => [m.code, m])), [list]);
 
-  // chưa chọn gì trên URL -> mọi model tìm được, trừ cổng tham chiếu (mục 5.2)
   const raw = params.get("models");
   const requested = useMemo(
     () => (raw == null ? null : [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))]),
@@ -127,7 +125,6 @@ export function ComparePage() {
   );
 }
 
-/** image_id -> số cột có ảnh này trong top-k (frontend tự tính, mục 3.3). */
 export function countShared(data: CompareResponse | undefined): Map<number, number> {
   const n = new Map<number, number>();
   for (const col of data?.columns ?? []) {
@@ -136,7 +133,6 @@ export function countShared(data: CompareResponse | undefined): Map<number, numb
   return n;
 }
 
-/** Ảnh trong cột đang mở, kèm caption của từng model đã trả ảnh đó. */
 function toViewerItems(data: CompareResponse, model: string): ViewerItem[] {
   const col = data.columns.find((c) => c.model === model);
   return (col?.results ?? []).map((r) => ({

@@ -1,11 +1,3 @@
-"""Ảnh thu nhỏ cho lưới kết quả: <thumb_dir>/<image_id>.webp, cạnh dài 256 px, WebP chất lượng 80.
-
-    python -m api.thumbnails                     # tạo đủ cho storage/datasets/merged_clean -> storage/cache/thumbs (bỏ qua ảnh đã có)
-    python -m api.thumbnails --force             # tạo lại tất cả (vd sau khi đổi kích thước)
-
-Tạo trước vì kho ảnh cố định. API vẫn tự tạo ảnh còn thiếu lúc có request (make_thumbnail), nên chưa chạy lệnh này vẫn dùng
-được, chỉ chậm hơn ở lần xem đầu.
-"""
 import argparse
 import io
 import os
@@ -16,7 +8,7 @@ from PIL import Image
 
 from retrieval import settings
 
-THUMB_SIZE = int(settings.section("thumbnails").get("size", 256))          # config/app.yaml
+THUMB_SIZE = int(settings.section("thumbnails").get("size", 256))
 THUMB_QUALITY = int(settings.section("thumbnails").get("quality", 80))
 
 
@@ -34,7 +26,6 @@ def make_thumbnail(src, size=THUMB_SIZE, quality=THUMB_QUALITY) -> bytes:
 
 
 def write_atomic(path: Path, data: bytes):
-    """Ghi file tạm rồi đổi tên -> bên đọc không bao giờ thấy file ghi dở."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(data)
@@ -42,7 +33,6 @@ def write_atomic(path: Path, data: bytes):
 
 
 def build_all(images, image_dir, thumb_dir, size=THUMB_SIZE, quality=THUMB_QUALITY, force=False, progress=None):
-    """images: {image_id: {"file_name", ...}} (retrieval.captions.load_images). Trả (tạo mới, bỏ qua, [lỗi])."""
     made, skipped, failed = 0, 0, []
     for iid, im in images.items():
         out = thumb_path(thumb_dir, iid)

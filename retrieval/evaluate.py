@@ -1,24 +1,3 @@
-"""Đo recall và độ trễ của tìm kiếm ảnh bằng câu, cho từng model, trên split test (mặc định).
-
-    python -m retrieval.evaluate --models human cnn_lstm vit_trf cnn_trf qwen
-    python -m retrieval.evaluate --models human --text_encoder hash        # chạy thử offline
-    python -m retrieval.evaluate --models vit_trf qwen --reranker BAAI/bge-reranker-v2-m3 --rerank_top 50
-
-Thiết lập (chuẩn text -> image retrieval như COCO / Flickr30k):
-    corpus    ảnh của split (test: 789 ảnh), mỗi ảnh 1 vector = caption mô hình M sinh ra
-              (n-best: nhiều vector / ảnh, điểm ảnh = max cosine trên các caption, đúng như MaxSim của Qdrant)
-    rerank    --reranker: top --rerank_top ảnh theo cosine được cross-encoder chấm lại và xếp lên trước phần còn lại
-    truy vấn  mọi caption NGƯỜI VIẾT của split, TRỪ câu đầu mỗi ảnh (câu đầu là corpus của baseline "human")
-              -> mọi model chấm trên cùng một bộ ~3.1k truy vấn; đáp án đúng = ảnh gốc của câu
-    chỉ số    Recall@K, MRR, median rank. Ngẫu nhiên: R@K ≈ K / số ảnh.
-    hoà điểm  nhiều ảnh có caption giống hệt nhau (hay gặp với CNN-LSTM) -> điểm bằng nhau. Tính theo kỳ vọng khi
-              xếp ngẫu nhiên các ảnh hoà điểm, KHÔNG xếp ảnh đúng lên đầu (nếu không recall bị thổi phồng).
-
-Recall tính chính xác bằng numpy trên vector đọc từ DB (tìm cosine chính xác cho thứ hạng y hệt). Kèm 2 phép đo:
-    db_agree@10  tỷ lệ top-10 Qdrant trả về nằm trong top-10 tính tay (local: 1.0; server HNSW < 1 = ANN mất recall)
-    độ trễ       p50 / p95 của Retriever.search() (nhúng câu + tìm) trên TOÀN BỘ collection, đúng như ứng dụng gọi
-Kết quả: <out>.json + <out>.md (bảng dán thẳng vào báo cáo).
-"""
 import argparse
 import json
 from pathlib import Path
@@ -37,12 +16,10 @@ TIE_EPS = 1e-5
 
 
 def rank_stats(S, gold_col, ks):
-    """S: (n_query, n_img) điểm; gold_col: cột ảnh đúng. Thứ hạng ảnh đúng ~ đều trên [g+1, g+t+1]
-    (g ảnh điểm cao hơn, t ảnh khác hoà điểm). Trả recall@k, MRR và thứ hạng kỳ vọng theo đúng phân phối đó."""
     gold = S[np.arange(len(S)), gold_col][:, None]
     g = (S > gold + TIE_EPS).sum(1)
     t = (np.abs(S - gold) <= TIE_EPS).sum(1) - 1
-    H = np.concatenate([[0.0], np.cumsum(1.0 / np.arange(1, S.shape[1] + 1))])     # số điều hoà H[n]
+    H = np.concatenate([[0.0], np.cumsum(1.0 / np.arange(1, S.shape[1] + 1))])
     out = {f"R@{k}": float(np.mean(np.clip((k - g) / (t + 1), 0, 1))) for k in ks}
     out["MRR"] = float(np.mean((H[g + t + 1] - H[g]) / (t + 1)))
     out["MedR"] = float(np.median(g + (t + 2) / 2))
@@ -50,8 +27,6 @@ def rank_stats(S, gold_col, ks):
 
 
 def rerank_scores(S, caps, queries, rr, top):
-    """Điểm sau rerank: top `top` ảnh của mỗi truy vấn = 10 + điểm cross-encoder (max trên các caption của ảnh),
-    luôn đứng trên các ảnh còn lại (giữ cosine). caps: list caption theo cột."""
     S2 = S.copy()
     top = min(top, S.shape[1])
     for i, (_, q) in enumerate(tqdm(queries, desc=f"rerank {rr.name}", unit="câu", mininterval=10)):
@@ -73,7 +48,7 @@ def evaluate_model(r, model, text_encoder, data_dir, split, ks, latency_n, seed=
     if len(recs) < len(refs):
         print(f"CẢNH BÁO {name}: mới có {len(recs)}/{len(refs)} ảnh {split} -> recall chưa so sánh được với model khác")
     ids = [p.id for p in recs]
-    vecs = [p.vector if multi else [p.vector] for p in recs]          # mỗi ảnh: list vector (1 hoặc n-best)
+    vecs = [p.vector if multi else [p.vector] for p in recs]
     C = np.asarray([v for vs in vecs for v in vs], np.float32)
     C /= np.linalg.norm(C, axis=1, keepdims=True)
     starts = np.concatenate([[0], np.cumsum([len(vs) for vs in vecs])[:-1]])
@@ -81,7 +56,7 @@ def evaluate_model(r, model, text_encoder, data_dir, split, ks, latency_n, seed=
     queries = [(col[iid], cap) for iid in ids for cap in refs.get(iid, [])[1:]]
     enc = get_text_encoder(text_encoder)
     Q = enc.encode([q for _, q in queries])
-    S = np.maximum.reduceat(Q @ C.T, starts, axis=1) if multi else Q @ C.T   # MaxSim theo ảnh
+    S = np.maximum.reduceat(Q @ C.T, starts, axis=1) if multi else Q @ C.T
     gold = np.array([c for c, _ in queries])
     res = {"model": model, "text_encoder": text_encoder, "split": split, "n_images": len(ids),
            "n_images_split": len(refs), "n_queries": len(queries),
@@ -99,7 +74,7 @@ def evaluate_model(r, model, text_encoder, data_dir, split, ks, latency_n, seed=
     agree = []
     top = min(10, len(ids))
     S_dense = np.maximum.reduceat(Q @ C.T, starts, axis=1) if multi else Q @ C.T
-    for i in sample[:200]:                                      # Qdrant (cùng split) vs top-10 tính tay (chưa rerank)
+    for i in sample[:200]:
         kth = np.sort(S_dense[i])[-top]
         agree += [s >= kth - 1e-4 for _, s, _ in r.store.search(name, Q[i], top, split)]
     res["db_agree@10"] = round(float(np.mean(agree)), 4)
@@ -107,7 +82,7 @@ def evaluate_model(r, model, text_encoder, data_dir, split, ks, latency_n, seed=
     r.preferred_encoder = text_encoder
     r.reranker, r.rerank_top = reranker, rerank_top
     r.models(refresh=True)
-    for i in sample[:3]:                                        # khởi động (nạp encoder, cache)
+    for i in sample[:3]:
         r.search(queries[i][1], model, 10)
     parts = ("encode", "search", "rerank", "total")
     lat = np.array([[r.search(queries[i][1], model, 10)["latency_ms"][p] for p in parts] for i in sample])
@@ -129,7 +104,7 @@ def to_markdown(rows, ks):
         if isinstance(v, str):
             return v
         if c == "n_images" and v < r["n_images_split"]:
-            return f"{v}/{r['n_images_split']} ⚠"          # chưa index đủ ảnh của split -> không so sánh được
+            return f"{v}/{r['n_images_split']} ⚠"
         return f"{100 * v:.1f}" if c in pct else (f"{v:g}" if isinstance(v, float) else str(v))
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     lines += ["| " + " | ".join(fmt(r, c) for c in cols) + " |" for r in rows]

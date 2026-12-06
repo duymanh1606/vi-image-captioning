@@ -41,7 +41,7 @@ Thumbs.db
 vector_db*/
 qdrant_storage/
 
-# ===== Log công cụ (V Flow) =====
+# ===== Log công cụ =====
 .v-flow/logs/
 .vflow-log/
 results/*

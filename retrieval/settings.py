@@ -1,12 +1,3 @@
-"""Đọc cấu hình từ thư mục config/ (YAML). Code chỉ lấy giá trị qua module này, không ghi cứng.
-
-    config/app.yaml        API, giới hạn request, giao diện, retrieval, ảnh thu nhỏ
-    config/models.yaml     danh sách cổng model (retrieval.registry.PORTS)
-    config/train/*.yaml    bộ tham số cho training.train --config
-
-Thư mục config: VIC_CONFIG_DIR, mặc định <gốc repo>/config (Docker: /app/config).
-Thứ tự ưu tiên: biến môi trường VIC_* > file YAML. Tham số dòng lệnh của từng script ghi đè cả hai.
-"""
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -29,7 +20,6 @@ def load_yaml(path):
 
 @lru_cache(maxsize=None)
 def load(name) -> dict:
-    """config/<name>.yaml, đọc 1 lần mỗi process."""
     return load_yaml(config_dir() / f"{name}.yaml")
 
 
@@ -42,7 +32,6 @@ def section(name) -> dict:
 
 
 def ports() -> list[dict]:
-    """[{"code", "label", "pipeline"}] theo thứ tự trong config/models.yaml."""
     out = load("models").get("ports") or []
     codes = [p["code"] for p in out]
     if len(codes) != len(set(codes)):

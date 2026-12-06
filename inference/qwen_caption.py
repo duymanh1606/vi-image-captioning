@@ -1,17 +1,3 @@
-"""Chạy / chấm Qwen3.5 (đã fine-tune LoRA bằng notebooks/04_finetune_colab.ipynb) trên máy local, chỉ cần transformers.
-
-Model gốc + adapter LoRA tải từ Drive (runs/qwen35_2b/lora/), quantize 4-bit lúc nạp (~1.9 GB VRAM với 2B):
-    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit \\
-        --split test --out_dir storage/models/checkpoints/qwen35_2b/test --version qwen35-2b-lora
-    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit anh.jpg
-
-Zero-shot (model gốc, chưa fine-tune):
-    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --load_in_4bit --split test \\
-        --out_dir storage/models/checkpoints/qwen35_2b_zeroshot/test --version qwen35-2b-zeroshot
-
-Prompt / kích thước ảnh lấy từ qwen_config.json mà notebook lưu cùng adapter (giống hệt lúc train). Sinh caption greedy,
-chỉ giữ câu đầu, chấm bằng evaluation.metrics -> điểm so sánh được với 3 mô hình còn lại (evaluation.compare).
-"""
 import argparse
 import json
 import os
@@ -27,7 +13,7 @@ from retrieval import paths
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULTS = {"prompt": "Mô tả bức ảnh bằng một câu tiếng Việt.", "img_size": 448}
-SKIP_QUANT = ["visual", "lm_head"]       # giữ vision encoder + lm_head ở 16-bit, chỉ quantize language model
+SKIP_QUANT = ["visual", "lm_head"]
 
 
 def load_split(data_dir, split):
@@ -40,7 +26,6 @@ def load_split(data_dir, split):
 
 
 def clean(text):
-    """Bỏ khối <think>, chỉ giữ câu đầu tiên (giống notebook 04)."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
     return first.strip() or text
@@ -56,7 +41,7 @@ class QwenCaptioner:
     def __init__(self, model, lora=None, load_in_4bit=False, prompt=None, img_size=None, device="cuda"):
         from transformers import AutoModelForImageTextToText, AutoProcessor
         cfg = dict(DEFAULTS)
-        for d in [model, lora]:                       # qwen_config.json lưu cùng adapter / bản xuất (prompt lúc train)
+        for d in [model, lora]:
             if d and (Path(d) / "qwen_config.json").exists():
                 cfg.update(json.load(open(Path(d) / "qwen_config.json", encoding="utf-8")))
         self.prompt = prompt or cfg["prompt"]

@@ -3,7 +3,7 @@ import { ApiError } from "../api/client";
 type Props = {
   error: unknown;
   onRetry?: () => void;
-  /** MODEL_NOT_READY: gợi ý model khác tìm được */
+
   onPickModel?: (code: string) => void;
   modelLabel?: (code: string) => string;
   compact?: boolean;
@@ -11,7 +11,6 @@ type Props = {
 
 type View = { title: string; body?: string; retry?: boolean; suggest?: string[]; requestId?: string | null };
 
-/** Lỗi theo bảng mã ở docs/PLAN_C_api.md mục 3.5. */
 export function describeError(error: unknown): View {
   if (!(error instanceof ApiError)) return { title: "Có lỗi xảy ra.", body: String(error), retry: true };
   const details = (error.details ?? {}) as Record<string, unknown>;

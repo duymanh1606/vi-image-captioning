@@ -1,4 +1,3 @@
-"""retrieval.restore: nạp vector_db.zip vào DB local (không nhúng lại), từ chối nguồn lệch caption hoặc DB đang mở."""
 import shutil
 import sys
 import zipfile
@@ -13,10 +12,9 @@ from tests.api.fixture_data import build
 
 @pytest.fixture(scope="module")
 def src(tmp_path_factory):
-    """data/ + captions/ + vector_db.zip dựng từ bộ dữ liệu giả 12 ảnh."""
     root = build(tmp_path_factory.mktemp("restore"))
     s = VectorStore(root / "vector_db")
-    s.client.delete_collection("cnn_trf__hash")                    # collection lỗi có chủ đích của fixture API
+    s.client.delete_collection("cnn_trf__hash")
     s.close()
     z = root / "vector_db.zip"
     with zipfile.ZipFile(z, "w") as f:
@@ -46,11 +44,11 @@ def test_restore_local_then_skip(monkeypatch, src, tmp_path):
     assert (db / restore.MARKER).exists() and (db / "status" / "human__hash.json").exists()
 
     mtime = (db / restore.MARKER).stat().st_mtime
-    run(monkeypatch, src, "--db", db)                              # cùng zip -> bỏ qua, không tạo bản sao lưu
+    run(monkeypatch, src, "--db", db)
     assert (db / restore.MARKER).stat().st_mtime == mtime
     assert not list(tmp_path.glob("vector_db.bak-*"))
 
-    run(monkeypatch, src, "--db", db, "--force")                   # nạp lại -> bản cũ đổi tên .bak-<giờ>
+    run(monkeypatch, src, "--db", db, "--force")
     assert len(list(tmp_path.glob("vector_db.bak-*"))) == 1
     assert counts(db) == counts(src / "vector_db")
 
@@ -64,20 +62,20 @@ def test_reject_caption_mismatch(monkeypatch, src, tmp_path):
     with pytest.raises(SystemExit) as e:
         run(monkeypatch, src, "--db", db, "--captions_dir", caps)
     assert e.value.code == 1
-    assert not db.exists()                                         # lỗi -> không ghi gì
+    assert not db.exists()
 
 
 def test_check_only_writes_nothing(monkeypatch, src, tmp_path):
     db = tmp_path / "vector_db"
     run(monkeypatch, src, "--db", db, "--check")
     assert not db.exists()
-    assert not list(tmp_path.glob(".restore-*"))                   # thư mục tạm đã dọn
+    assert not list(tmp_path.glob(".restore-*"))
 
 
 def test_refuse_when_db_open(monkeypatch, src, tmp_path):
     db = tmp_path / "vector_db"
     run(monkeypatch, src, "--db", db)
-    holder = VectorStore(db)                                       # vd API đang chạy
+    holder = VectorStore(db)
     try:
         with pytest.raises(SystemExit, match="process khác"):
             run(monkeypatch, src, "--db", db, "--force")

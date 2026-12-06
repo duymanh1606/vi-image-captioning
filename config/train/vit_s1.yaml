@@ -1,5 +1,3 @@
-# ViT (CLIP) + Transformer, giai đoạn 1: đóng băng encoder, chỉ train decoder.
-#   python -m training.train --config config/train/vit_s1.yaml
 arch: vit_trf
 data_dir: storage/datasets/merged_clean
 out_dir: storage/models/checkpoints/vit_s1

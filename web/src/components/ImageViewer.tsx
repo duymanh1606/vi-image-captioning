@@ -9,11 +9,10 @@ export type ViewerItem = {
   image_url: string;
   split: string;
   source: string;
-  /** caption của từng model đã trả ảnh này (màn Tìm kiếm: 1 dòng) */
+
   captions: ViewerCaption[];
 };
 
-/** Khung xem ảnh: ảnh gốc, caption model sinh, caption người viết. ← → chuyển ảnh, Esc đóng (mục 5.2). */
 export function ImageViewer({
   items,
   index,
@@ -47,7 +46,7 @@ export function ImageViewer({
       else if (e.key === "ArrowLeft" && index > 0) onIndex(index - 1);
       else if (e.key === "ArrowRight" && index < items.length - 1) onIndex(index + 1);
       else if (e.key === "Tab" && dialog.current) {
-        // giữ focus trong khung
+
         const f = dialog.current.querySelectorAll<HTMLElement>("button:not([disabled])");
         if (!f.length) return;
         const first = f[0], last = f[f.length - 1];

@@ -1,6 +1,5 @@
 import { useUiConfig } from "../hooks/queries";
 
-/** Câu mẫu: config/app.yaml (ui.examples), qua GET /api/config. */
 export function ExampleQueries({ onPick }: { onPick: (q: string) => void }) {
   const { ui } = useUiConfig();
   if (!ui.examples.length) return null;

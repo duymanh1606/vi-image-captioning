@@ -1,13 +1,3 @@
-"""Bộ dữ liệu giả 12 ảnh + vector DB tạm (encoder hash) -> test không cần data/, mạng hay GPU.
-
-Trạng thái các cổng trong DB tạm:
-    human          open           caption người viết cho cả 12 ảnh
-    vit_trf        partial        chỉ 3 ảnh test
-    cnn_trf        misconfigured  collection 8 chiều, encoder hash cho 512 chiều
-    qwen           indexing       có 6 ảnh, file tiến độ đang "running"
-    cnn_lstm       closed         chưa có collection
-    qwen_zeroshot  closed
-"""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -23,7 +13,6 @@ def dataset(tmp_path_factory):
 
 @pytest.fixture
 def make_client(dataset, tmp_path):
-    """Mỗi lần gọi dựng 1 app (lifespan chạy thật). Qdrant local chỉ cho 1 client mở DB -> mỗi test chỉ mở 1 app."""
     opened = []
 
     def make(**overrides):

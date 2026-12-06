@@ -1,7 +1,6 @@
 import type { ModelInfo } from "../api/client";
 import { coverageText } from "../lib/format";
 
-/** Model chỉ phủ một phần kho ảnh: nói rõ để người dùng không hiểu lầm kết quả. */
 export function CoverageNotice({ model }: { model: ModelInfo | undefined }) {
   if (!model || !model.searchable || model.coverage >= 1) return null;
   return (

@@ -1,4 +1,3 @@
-"""Hợp đồng API (docs/PLAN_C_api.md mục 3) trên DB tạm của conftest.py."""
 import pytest
 
 from api.thumbnails import build_all, thumb_path
@@ -14,7 +13,6 @@ def err(r, status, code):
     return body["error"]
 
 
-# ---------- hệ thống ----------
 def test_health(client):
     r = client.get("/api/health")
     assert r.status_code == 200 and r.json() == {"status": "ok"}
@@ -29,7 +27,7 @@ def test_ready(client):
 
 def test_request_id_passthrough(client):
     assert client.get("/api/health", headers={"X-Request-ID": "abc-123"}).headers["x-request-id"] == "abc-123"
-    for bad in ["has space", "x" * 65, "a;b"]:                     # sai định dạng -> tự sinh id mới
+    for bad in ["has space", "x" * 65, "a;b"]:
         rid = client.get("/api/health", headers={"X-Request-ID": bad}).headers["x-request-id"]
         assert rid != bad and len(rid) == 16
 
@@ -46,11 +44,10 @@ def test_internal_error_has_request_id(client, monkeypatch):
     assert "request_id" in e["message"]
 
 
-# ---------- danh sách model ----------
 def test_models_states(client):
     body = client.get("/api/models").json()
     by = {m["code"]: m for m in body["models"]}
-    assert list(by) == list(PORTS)                                    # đúng thứ tự khai báo
+    assert list(by) == list(PORTS)
     assert {c: m["state"] for c, m in by.items()} == {
         "human": "open", "cnn_lstm": "closed", "cnn_trf": "misconfigured", "vit_trf": "partial",
         "qwen": "indexing", "qwen_zeroshot": "closed"}
@@ -64,7 +61,7 @@ def test_models_states(client):
 
 
 def test_default_model_fallback(make_client):
-    c = make_client(default_model="cnn_lstm")                        # cổng mặc định chưa mở -> cổng thật đầu tiên
+    c = make_client(default_model="cnn_lstm")
     assert c.get("/api/models").json()["default_model"] == "vit_trf"
 
 
@@ -76,7 +73,6 @@ def test_hidden_models(make_client):
     assert "human" not in e["details"]["valid"]
 
 
-# ---------- tìm kiếm ----------
 @pytest.mark.parametrize("model,n_total", [("human", 12), ("vit_trf", 3)])
 def test_search_each_searchable_model(client, model, n_total):
     r = client.post("/api/search", json={"query": "con chó chạy trên bãi biển", "model": model, "k": 5})
@@ -98,7 +94,6 @@ def test_search_each_searchable_model(client, model, n_total):
 
 
 def test_multi_caption_finds_image_by_second_caption(client):
-    # ALT[10] chỉ có trong caption thứ 2 của ảnh 10 (vit_trf có 2 caption / ảnh)
     body = client.post("/api/search", json={"query": "động vật bốn chân phi nước đại", "model": "vit_trf", "k": 1,
                                             "rerank": False}).json()
     top = body["results"][0]
@@ -154,14 +149,13 @@ def test_model_not_ready(client, model, state):
     {"query": "con chó", "model": "human", "k": 51},
     {"query": "con chó", "model": "human", "split": "abc"},
     {"query": "con chó"},
-    {"query": "con chó", "model": "human", "encoder": "hash"},       # không cho chọn encoder
+    {"query": "con chó", "model": "human", "encoder": "hash"},
 ])
 def test_validation(client, payload):
     e = err(client.post("/api/search", json=payload), 422, "VALIDATION_ERROR")
     assert e["details"] and all({"field", "message", "type"} <= set(d) for d in e["details"])
 
 
-# ---------- so sánh ----------
 def test_compare_keeps_order_and_isolates_not_ready_column(client):
     models = ["vit_trf", "qwen", "human", "cnn_lstm"]
     r = client.post("/api/search/compare", json={"query": "con chó chạy trên bãi biển", "models": models, "k": 4})
@@ -204,7 +198,6 @@ def test_compare_validation(client, payload):
     err(client.post("/api/search/compare", json=payload), 422, "VALIDATION_ERROR")
 
 
-# ---------- giao diện (web/dist) ----------
 def test_serves_web_build(make_client, tmp_path):
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
@@ -217,8 +210,8 @@ def test_serves_web_build(make_client, tmp_path):
         assert r.status_code == 200 and "id=root" in r.text and r.headers["cache-control"] == "no-cache"
     r = c.get("/assets/app-abc.js")
     assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
-    assert "id=root" in c.get("/..%2Fsecret.txt").text                  # không thoát khỏi dist
-    err(c.get("/api/khong-co"), 404, "NOT_FOUND")                       # /api sai vẫn là lỗi JSON
+    assert "id=root" in c.get("/..%2Fsecret.txt").text
+    err(c.get("/api/khong-co"), 404, "NOT_FOUND")
     assert c.get("/api/models").status_code == 200
 
 
@@ -226,7 +219,6 @@ def test_no_web_build_means_api_only(client):
     err(client.get("/"), 404, "NOT_FOUND")
 
 
-# ---------- ảnh ----------
 def test_image(client):
     r = client.get("/api/images/3")
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
@@ -263,7 +255,6 @@ def test_build_all_thumbnails(dataset, tmp_path):
     assert build_all(images, dataset / "data" / "images", tmp_path)[:2] == (0, 12)
 
 
-# ---------- OpenAPI ----------
 def test_openapi_lists_endpoints_and_errors(client):
     spec = client.get("/openapi.json").json()
     for p in ["/api/health", "/api/ready", "/api/models", "/api/search", "/api/search/compare", "/api/images/{image_id}",

@@ -1,17 +1,3 @@
-"""Pipeline embed theo lô: captions/<model>.jsonl -> text encoder -> collection của model trong vector DB.
-
-    python -m retrieval.index --model vit_trf                          # encoder mặc định BAAI/bge-m3, DB storage/vector_db/qdrant
-    python -m retrieval.index --model human cnn_lstm vit_trf cnn_trf qwen
-    python -m retrieval.index --model human --text_encoder hash        # chạy thử offline, không tải model nào
-    python -m retrieval.index --model vit_trf --url http://localhost:6333     # Qdrant server (Docker)
-
-Chạy tiếp được: ảnh đã có trong DB với đúng caption thì bỏ qua; caption đổi (sinh lại) thì nhúng lại.
-Corpus có n-best ("captions", xem retrieval.caption_corpus --n_captions) -> collection multivector, mỗi caption 1 vector.
-Đổi giữa 1 câu và n-best cần --recreate.
-Bị ngắt giữa chừng (Ctrl+C, hết phiên Kaggle) -> chạy lại đúng lệnh. --recreate: xoá collection, nạp lại từ đầu.
-Tiến độ: thanh tqdm + file <db>/status/<collection>.json để tầng API đọc và báo cho frontend:
-    {"state": "running|done|interrupted|failed", "done", "total", "rate_per_s", "eta_s", "updated_at", ...}
-"""
 import argparse
 import json
 import os
@@ -32,7 +18,6 @@ from retrieval.text_encoder import DEFAULT_TEXT_ENCODER
 
 
 class Status:
-    """File trạng thái ghi đè nguyên tử (os.replace) -> bên đọc không bao giờ thấy JSON dở dang."""
 
     def __init__(self, status_dir, collection, **info):
         self.path = Path(status_dir) / f"{collection}.json"
@@ -54,7 +39,7 @@ class Status:
         tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
         try:
             os.replace(tmp, self.path)
-        except PermissionError:          # Windows: bên đọc đang mở file -> bỏ qua lần cập nhật này
+        except PermissionError:
             pass
 
 
@@ -79,7 +64,7 @@ def index_model(store, enc, model, captions_dir=CAPTIONS_DIR, data_dir=DATA_DIR,
         with tqdm(total=len(rows), initial=len(rows) - len(todo), desc=name, unit="ảnh") as bar:
             for i in range(0, len(todo), batch):
                 chunk = todo[i:i + batch]
-                if multi:                 # nhúng phẳng mọi caption của lô rồi cắt lại theo ảnh
+                if multi:
                     V = enc.encode([c for r in chunk for c in r["captions"]])
                     vecs = np.split(V, np.cumsum([len(r["captions"]) for r in chunk])[:-1])
                 else:
@@ -87,7 +72,7 @@ def index_model(store, enc, model, captions_dir=CAPTIONS_DIR, data_dir=DATA_DIR,
                 store.upsert(name, chunk, vecs)
                 bar.update(len(chunk))
                 st.write(done=bar.n)
-    except BaseException as e:            # cả Ctrl+C: ghi lại trạng thái rồi mới thoát
+    except BaseException as e:
         st.write(state="interrupted" if isinstance(e, KeyboardInterrupt) else "failed", error=repr(e))
         raise
     st.write(state="done")

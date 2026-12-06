@@ -1,15 +1,3 @@
-"""Mã lỗi thống nhất cho mọi endpoint (docs/PLAN_C_api.md mục 3.5).
-
-    {"error": {"code": "MODEL_NOT_READY", "message": "...", "details": {...}}, "request_id": "..."}
-
-    422 VALIDATION_ERROR    thiếu trường, query rỗng / quá dài, k ngoài khoảng, split sai
-    400 UNKNOWN_MODEL       mã model không có trong danh sách cổng
-    409 MODEL_NOT_READY     cổng closed / indexing / misconfigured
-    404 IMAGE_NOT_FOUND     image_id không có trong kho
-    404 NOT_FOUND           đường dẫn không tồn tại
-    503 SEARCH_UNAVAILABLE  không kết nối được vector DB, hệ thống đang khởi động
-    500 INTERNAL_ERROR      lỗi khác (middleware.py), tra log bằng request_id
-"""
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse

@@ -1,29 +1,3 @@
-"""Pipeline hoàn chỉnh của ứng dụng tìm ảnh: từ vector_db.zip (dựng trên Kaggle / Colab) tới giao diện chạy được.
-
-    python -m pipeline                    # check -> restore -> eval -> thumbs -> web -> test, rồi in lệnh chạy app
-    python -m pipeline --serve            # như trên, xong thì chạy app luôn (http://localhost:8000)
-    python -m pipeline serve              # chỉ chạy app
-    python -m pipeline restore eval       # chạy vài bước, theo thứ tự đã viết
-    python -m pipeline docker             # bản Docker: build -> qdrant -> restore (chép vector, không nhúng lại) -> app
-    python -m pipeline pack               # đóng gói storage/ phần cần để chạy app -> vic-runtime.tar (sang máy khác)
-    python -m pipeline pack --full        # cả storage/ (dataset gốc, checkpoint, ...) -> vic-full.tar
-
-Dữ liệu ngoài git nằm hết trong storage/ (cấu trúc: retrieval/paths.py). Sang máy mới: clone repo, giải nén tar ở gốc
-repo (tar -xf vic-runtime.tar), rồi python -m pipeline.
-
-Các bước (bước nào đã xong thì tự bỏ qua, chạy lại bao nhiêu lần cũng được):
-    check    có đủ storage/datasets/merged_clean, captions/<model>.jsonl, storage/vector_db/vector_db.zip; đủ thư viện
-    restore  python -m retrieval.restore vector_db.zip -> storage/vector_db/qdrant (kiểm tra caption khớp rồi mới thay DB)
-    eval     python -m retrieval.evaluate trên test -> results/retrieval_local.{json,md}, đối chiếu recall với
-             results/retrieval/retrieval_test.json đã commit (lệch > 0,5 điểm % thì báo)
-    thumbs   python -m api.thumbnails -> storage/cache/thumbs/ (ảnh còn thiếu)
-    web      npm ci (khi chưa có node_modules) + npm run build -> web/dist (khi mã nguồn mới hơn bản build)
-    test     pytest (API) + npm test (giao diện)
-    serve    uvicorn api.main:app
-    pack     (chỉ khi gọi tên) tar storage/ để chép sang máy khác
-
-Cần: Python đã cài requirements-infer/retrieval/api, Node 20+ (bước web, test). Docker chỉ cho bước docker.
-"""
 import argparse
 import json
 import os
@@ -40,9 +14,9 @@ from retrieval.registry import PIPELINE_MODELS
 
 ROOT = Path(__file__).resolve().parent
 PY = sys.executable
-MODELS = PIPELINE_MODELS              # config/models.yaml: các cổng có pipeline: true
+MODELS = PIPELINE_MODELS
 STAGES = ["check", "restore", "eval", "thumbs", "web", "test"]
-EVAL_TOL = 0.005                       # lệch recall cho phép so với kết quả đã commit (0,5 điểm %)
+EVAL_TOL = 0.005
 
 
 def say(msg):
@@ -63,7 +37,6 @@ def npm():
     return exe
 
 
-# ---------------------------------------------------------------- các bước
 def check(a):
     say("check: dữ liệu, caption, vector DB, thư viện")
     problems = []
@@ -95,7 +68,7 @@ def check(a):
         problems.append(f"thiếu thư viện {missing}: pip install -r requirements-infer.txt "
                         f"-r requirements-retrieval.txt -r requirements-api.txt")
     else:
-        ver = _pkg_version("qdrant-client")           # DB local lưu dạng pickle: phải đúng version đã dựng DB
+        ver = _pkg_version("qdrant-client")
         print(f"  qdrant-client {ver}")
         if ver and ver != "1.20.0":
             problems.append(f"qdrant-client {ver} != 1.20.0 (requirements-retrieval.txt): "
@@ -173,7 +146,7 @@ def _newest(paths):
 def web(a):
     say("web: build giao diện -> web/dist")
     w = ROOT / "web"
-    installed = w / "node_modules" / ".package-lock.json"          # npm ghi lại sau mỗi lần cài
+    installed = w / "node_modules" / ".package-lock.json"
     if not installed.exists() or (w / "package-lock.json").stat().st_mtime > installed.stat().st_mtime:
         run([npm(), "ci", "--no-audit", "--no-fund"], cwd=w)
     src = ["web/src", "web/index.html", "web/public", "web/vite.config.ts", "web/tsconfig.json", "web/package.json"]
@@ -205,7 +178,7 @@ def wait_ready(url, timeout):
         try:
             with urllib.request.urlopen(url, timeout=3) as r:
                 return json.loads(r.read())
-        except Exception as e:                       # noqa: BLE001 - chỉ chờ
+        except Exception as e:                       # noqa: BLE001
             last = str(e)
             time.sleep(2)
     raise SystemExit(f"{url} chưa sẵn sàng sau {timeout}s ({last}): docker compose logs app")
@@ -215,9 +188,7 @@ def docker(a):
     say("docker: build image -> qdrant -> restore (chép vector từ zip) -> app")
     if not shutil.which("docker"):
         raise SystemExit("không thấy docker")
-    # docker compose tự tạo thư mục rỗng cho đường dẫn bind mount không tồn tại (kể cả vector_db.zip) -> lỗi khó hiểu
-    # trong container. Kiểm tra trên máy host trước.
-    data = ROOT / paths.DATA_DIR                      # docker-compose.yml gắn đúng các đường dẫn mặc định này
+    data = ROOT / paths.DATA_DIR
     missing = [str(p.relative_to(ROOT)) for p in (data / "images", data / "captions_test.json") if not p.exists()]
     if missing:
         raise SystemExit(f"thiếu {missing}: giải nén merged_clean.zip (Drive vietcaption/) vào {paths.DATA_DIR}/")
@@ -237,7 +208,6 @@ def docker(a):
     print(f"  sẵn sàng: {ready}\n  giao diện http://localhost:{a.port} | dừng: docker compose down")
 
 
-# pack: phần cần để chạy app (captions/ đã có trong git) / toàn bộ storage/ (trừ Qdrant local: sinh lại từ zip)
 PACK_RUNTIME = [paths.DATA_DIR, paths.ZIP, paths.THUMB_DIR]
 PACK_SKIP_FULL = [paths.DB]
 
@@ -256,11 +226,11 @@ def pack(a):
     if missing:
         raise SystemExit(f"thiếu {missing}")
 
-    def keep(ti):                             # bỏ Qdrant local (+ bản .bak) khi --full: sinh lại từ vector_db.zip
+    def keep(ti):
         p = str((ROOT / ti.name).resolve())
         return None if any(p == s or p.startswith(s + os.sep) or p.startswith(s + ".bak-") for s in skip) else ti
 
-    with tarfile.open(out, "w") as tar:       # không nén: ảnh jpg / webp / zip đã nén sẵn
+    with tarfile.open(out, "w") as tar:
         for i in items:
             print(f"  + {i}", flush=True)
             tar.add(i, filter=keep)

@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useUiConfig } from "../hooks/queries";
 
-/** Ô nhập câu. Enter để tìm. Lỗi nhập hiện ngay dưới ô (mục 3.5: VALIDATION_ERROR). */
 export function SearchBar({
   value,
   onSubmit,

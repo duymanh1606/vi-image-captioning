@@ -1,36 +1,28 @@
-# Cấu hình ứng dụng tìm ảnh: API, giao diện, retrieval. Đọc bằng retrieval/settings.py.
-# Biến môi trường VIC_* (ghi cạnh từng khoá) ghi đè giá trị ở đây. Sửa file này rồi khởi động lại API là có hiệu lực
-# (Docker: config/ được mount vào container, chỉ cần `docker compose restart app`, không phải build lại).
-
-# Thư mục chứa mọi dữ liệu ngoài git (cấu trúc: storage/README.md). Đường dẫn tương đối tính từ gốc repo.
-storage: storage                          # VIC_STORAGE
+storage: storage
 
 api:
-  db: null                                # VIC_DB             null = <storage>/vector_db/qdrant (Qdrant local)
-  qdrant_url: null                        # VIC_QDRANT_URL     có thì dùng Qdrant server, bỏ qua db
-  status_dir: null                        # VIC_STATUS_DIR     null = <db>/status
-  data_dir: null                          # VIC_DATA_DIR       null = <storage>/datasets/merged_clean
-  thumb_dir: null                         # VIC_THUMB_DIR      null = <storage>/cache/thumbs
-  web_dir: web/dist                       # VIC_WEB_DIR        bản build giao diện; không có thì chỉ chạy API
-  default_model: vit_trf                  # VIC_DEFAULT_MODEL  model chọn sẵn trên giao diện
-  hidden_models: []                       # VIC_HIDDEN_MODELS  mã model ẩn khỏi API (env: cách nhau bởi dấu phẩy)
-  ports_ttl_s: 30                         # VIC_PORTS_TTL_S    sau bao nhiêu giây đọc lại trạng thái model
-  reranker: null                          # VIC_RERANKER       vd BAAI/bge-reranker-v2-m3; null = tắt (đo trên test:
-                                          #                    rerank làm GIẢM recall, xem results/retrieval/)
+  db: null
+  qdrant_url: null
+  status_dir: null
+  data_dir: null
+  thumb_dir: null
+  web_dir: web/dist
+  default_model: vit_trf
+  hidden_models: []
+  ports_ttl_s: 30
+  reranker: null
 
-# Giới hạn của request API (vượt -> 422). Giao diện đọc lại qua GET /api/config.
 limits:
-  max_k: 50                               # số ảnh tối đa mỗi lần tìm (POST /api/search)
-  compare_max_k: 20                       # số ảnh tối đa mỗi cột (POST /api/search/compare)
-  compare_max_models: 6                   # số model tối đa khi so sánh
-  query_max_len: 200                      # độ dài câu truy vấn tối đa (ký tự)
+  max_k: 50
+  compare_max_k: 20
+  compare_max_models: 6
+  query_max_len: 200
 
-# Giao diện web (GET /api/config). Đổi ở đây không cần build lại web.
 ui:
-  search_k: 12                            # số ảnh trả về ở trang Tìm kiếm (<= limits.max_k)
-  compare_k: 8                            # số ảnh mỗi cột ở trang So sánh (<= limits.compare_max_k)
-  models_poll_ms: 30000                   # chu kỳ hỏi lại trạng thái khi có model đang nạp
-  examples:                               # câu mẫu hiện khi chưa nhập gì
+  search_k: 12
+  compare_k: 8
+  models_poll_ms: 30000
+  examples:
     - hai con chó chạy trên bãi biển
     - một người đàn ông đi xe máy trên phố
     - đĩa thức ăn trên bàn gỗ
@@ -39,14 +31,13 @@ ui:
     - người phụ nữ cầm ô dưới mưa
 
 retrieval:
-  text_encoder: BAAI/bge-m3               # VIC_TEXT_ENCODER   encoder ưu tiên khi 1 model có nhiều collection,
-                                          #                    và encoder mặc định của retrieval.index
-  reranker: BAAI/bge-reranker-v2-m3       # cross-encoder dùng khi bật rerank mà không chỉ định tên
-  rerank_top: 50                          # VIC_RERANK_TOP     số ứng viên đưa vào reranker
-  max_k: 100                              # k tối đa khi gọi thẳng Retriever / CLI retrieval.search
-  stale_s: 600                            # file tiến độ "running" không cập nhật quá ngần này giây = tiến trình index đã chết
-  total_images_fallback: 8174             # tổng số ảnh khi không đọc được dataset (bình thường đếm từ data_dir)
+  text_encoder: BAAI/bge-m3
+  reranker: BAAI/bge-reranker-v2-m3
+  rerank_top: 50
+  max_k: 100
+  stale_s: 600
+  total_images_fallback: 8174
 
 thumbnails:
-  size: 256                               # cạnh dài ảnh thu nhỏ (px)
-  quality: 80                             # chất lượng WebP
+  size: 256
+  quality: 80

@@ -1,20 +1,3 @@
-"""Corpus caption của mỗi mô hình: captions/<model>.jsonl, mỗi dòng {"image_id", "file_name", "caption"[, "captions"]}.
-    caption    câu ứng dụng hiển thị (top-1)
-    captions   tuỳ chọn: n-best khác nhau, captions[0] == caption (retrieval.caption_corpus --n_captions).
-               Có thì mỗi ảnh nhiều vector trong DB, điểm của ảnh = câu khớp truy vấn nhất (MaxSim).
-
-    python -m retrieval.captions import predictions.json --model cnn_lstm      # file Output của notebook Kaggle của A
-    python -m retrieval.captions import storage/models/checkpoints/vit_s2/pred_test_beam3.json --model vit_trf
-    python -m retrieval.captions human        # baseline: câu ĐẦU TIÊN người viết của mỗi ảnh (cận trên)
-    python -m retrieval.captions stats        # số ảnh đã có caption theo split, cho từng model
-
-Định dạng nhập được (tự nhận diện):
-    [{"file_name", "generated_caption"}]          notebook Kaggle của A
-    [{"image_id", "caption"}]                     pred_*.json của training.train / inference.qwen_caption
-    {"<đường dẫn ảnh>": {"captions": [{"text"}]}} file --out của inference.caption
-    jsonl {"image_id" | "file_name", "caption"}   corpus của chính module này
-Nhập nhiều file vào cùng model: gộp theo image_id, file sau ghi đè file trước.
-"""
 import argparse
 import json
 import re
@@ -26,20 +9,17 @@ from retrieval.paths import DATA_DIR
 from retrieval.registry import check_port
 
 CAPTIONS_DIR = "captions"
-SPLITS = ("test", "val", "train")          # test trước: đủ để chấm recall sớm nhất
+SPLITS = ("test", "val", "train")
 HUMAN = "human"
 
 
 def check_model_code(model):
-    """Mã model dùng trong tên collection: chữ thường, số, '_' '-', không chứa '__' (dấu phân cách với tên encoder),
-    và phải có trong danh sách cổng retrieval.registry.PORTS."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]*", model) or "__" in model:
         raise ValueError(f"mã model không hợp lệ: {model!r} (chỉ a-z 0-9 _ -, không có '__')")
-    return check_port(model)                  # phải là cổng đã khai báo trong retrieval/registry.py
+    return check_port(model)
 
 
 def load_images(data_dir=DATA_DIR, splits=SPLITS):
-    """image_id -> {"image_id", "file_name", "split", "source"}."""
     out = {}
     for s in splits:
         d = json.load(open(Path(data_dir) / f"captions_{s}.json", encoding="utf-8"))
@@ -50,7 +30,6 @@ def load_images(data_dir=DATA_DIR, splits=SPLITS):
 
 
 def load_refs(data_dir, split):
-    """image_id -> [caption người viết] đúng thứ tự trong file (câu đầu dùng cho baseline human)."""
     d = json.load(open(Path(data_dir) / f"captions_{split}.json", encoding="utf-8"))
     refs = defaultdict(list)
     for a in d["annotations"]:
@@ -63,7 +42,6 @@ def corpus_path(model, captions_dir=CAPTIONS_DIR):
 
 
 def read_corpus(path):
-    """Mỗi image_id 1 dòng; trùng image_id (caption_corpus ghi nối thêm khi sinh lại n-best) thì dòng sau thắng."""
     path = Path(path)
     if not path.exists():
         return []
@@ -77,7 +55,6 @@ def read_corpus(path):
 
 
 def row_captions(r):
-    """Mọi caption dùng để tìm của 1 dòng corpus, câu hiển thị đứng đầu."""
     caps = [c for c in (r.get("captions") or []) if c]
     return caps if caps else [r["caption"]]
 
@@ -91,14 +68,13 @@ def write_corpus(path, rows):
 
 
 def parse_predictions(path, images):
-    """Đọc file dự đoán (mọi định dạng ở đầu file) -> {image_id: caption}. Bỏ qua ảnh không có trong dữ liệu."""
     by_name = {v["file_name"]: k for k, v in images.items()}
     text = Path(path).read_text(encoding="utf-8").strip()
     if Path(path).suffix == ".jsonl":
         items = [json.loads(line) for line in text.splitlines() if line.strip()]
     else:
         items = json.loads(text)
-    if isinstance(items, dict):                                   # inference.caption --out
+    if isinstance(items, dict):
         items = [{"file_name": Path(p).name, "caption": r["captions"][0]["text"]} for p, r in items.items()]
     out, missing = {}, 0
     for it in items:
@@ -129,7 +105,7 @@ def cmd_import(a):
         print(f"  {p}: {len(new)} caption")
         caps.update(new)
     rows = to_rows(caps, images)
-    for r in rows:                     # caption không đổi -> giữ n-best đã sinh ("captions")
+    for r in rows:
         prev = old.get(r["image_id"])
         if prev and prev.get("captions") and prev["caption"] == r["caption"]:
             r["captions"] = prev["captions"]

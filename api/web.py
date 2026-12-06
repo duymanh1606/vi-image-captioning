@@ -1,12 +1,3 @@
-"""Phục vụ bản build của giao diện (web/dist) cùng origin với API (docs/PLAN_C_api.md mục 3.1, 5.6).
-
-    /assets/*            file tĩnh Vite sinh ra, tên có hash -> cache 1 năm
-    file khác có thật    vd /favicon.svg
-    mọi đường dẫn khác   index.html: React Router tự xử lý /, /compare, ...
-    /api/*               không bao giờ trả giao diện: đường dẫn API sai vẫn là 404 NOT_FOUND dạng JSON
-
-Không có thư mục build (chưa chạy npm run build) thì chỉ chạy API.
-"""
 import logging
 from pathlib import Path
 

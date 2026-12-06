@@ -1,7 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Đầu-cuối: backend thật trên DB giả (encoder hash, 12 ảnh, tests/api/fixture_data.py) phục vụ web/dist.
-// Chạy: npm run build && npm run e2e
 const PORT = 8765;
 
 export default defineConfig({

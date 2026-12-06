@@ -14,7 +14,6 @@ import { MODELS_KEY, useModels, useSearch, useUiConfig } from "../hooks/queries"
 import { fmtMs } from "../lib/format";
 import { parseSplit, SPLITS, withParams } from "../lib/url";
 
-/** Màn Tìm kiếm: /?q=...&model=vit_trf[&split=test]. Mọi trạng thái suy ra từ URL. */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = (params.get("q") ?? "").trim();
@@ -27,7 +26,6 @@ export function SearchPage() {
   const byCode = useMemo(() => new Map(list.map((m) => [m.code, m])), [list]);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // model trên URL không còn tìm được (vd link cũ) -> về default_model và báo (mục 5.3)
   const urlOk = !urlModel || !!byCode.get(urlModel)?.searchable;
   const model = models.data ? (urlModel && urlOk ? urlModel : models.data.default_model) : null;
   useEffect(() => {
@@ -56,7 +54,7 @@ export function SearchPage() {
   const submit = (query: string) => setParams((p) => withParams(p, { q: query, model }));
   const pickModel = (code: string) => {
     setNotice(null);
-    setParams((p) => withParams(p, { model: code })); // đổi model: tìm lại ngay với câu đang có
+    setParams((p) => withParams(p, { model: code }));
   };
 
   const validation = err instanceof ApiError && err.code === "VALIDATION_ERROR" ? err.message : null;

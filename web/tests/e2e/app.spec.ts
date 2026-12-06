@@ -1,8 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-// DB giả: human open (12 ảnh), vit_trf partial (3 ảnh test), qwen đang nạp, cnn_trf lỗi cấu hình,
-// cnn_lstm và qwen_zeroshot chưa có dữ liệu.
-
 test("tìm trên từng model qua giao diện", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Thử một câu mẫu")).toBeVisible();
@@ -14,7 +11,7 @@ test("tìm trên từng model qua giao diện", async ({ page }) => {
   await expect(page.getByText("3 kết quả")).toBeVisible();
   await expect(page.getByText(/Model này mới có 3 \/ 12 ảnh/)).toBeVisible();
 
-  await picker.selectOption("human"); // đổi model: tìm lại ngay, giữ câu
+  await picker.selectOption("human");
   await expect(page).toHaveURL(/model=human/);
   await expect(page.getByText("12 kết quả")).toBeVisible();
   await expect(page.locator("[data-image-id]").first()).toHaveAttribute("data-image-id", "0");
@@ -50,7 +47,7 @@ test("khung xem ảnh: bàn phím, caption người viết", async ({ page }) =>
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Caption người viết (để đối chiếu)")).toBeVisible();
-  await expect(dialog.locator("li")).toHaveCount(4); // 1 caption model + 3 caption người viết
+  await expect(dialog.locator("li")).toHaveCount(4);
   await expect(dialog.getByText("1/12")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByText("2/12")).toBeVisible();
@@ -66,7 +63,7 @@ test("màn so sánh: đủ cột, cột lỗi không làm hỏng cột khác", a
   await expect(cols.nth(0).locator("[data-image-id]")).toHaveCount(8);
   await expect(cols.nth(1).locator("[data-image-id]")).toHaveCount(3);
   await expect(cols.nth(2).getByRole("alert")).toContainText("Model chưa sẵn sàng.");
-  // ảnh test có ở cả human và vit_trf -> ●2
+
   await expect(cols.nth(1).getByText("●2").first()).toBeVisible();
 });
 
@@ -74,7 +71,7 @@ test("màn so sánh mặc định bỏ cổng tham chiếu", async ({ page }) =>
   await page.goto("/compare?q=con%20ch%C3%B3");
   await expect(page.locator("section[data-model]")).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: /ViT/ })).toBeChecked();
-  // URL cập nhật trong transition của React Router: click rồi chờ, không dùng check() (kiểm tra ngay lập tức)
+
   const human = page.getByRole("checkbox", { name: /Caption người viết/ });
   await human.click();
   await expect(human).toBeChecked();

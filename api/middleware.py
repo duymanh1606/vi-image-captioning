@@ -1,5 +1,3 @@
-"""request_id cho mọi request: lấy từ header X-Request-ID nếu hợp lệ, không thì tự sinh. Trả lại trong header của mọi
-response và trong body của mọi lỗi. Lỗi không lường trước -> 500 INTERNAL_ERROR kèm request_id để tra log."""
 import logging
 import re
 import uuid
