@@ -44,7 +44,10 @@ class Vocab:
         return cls(json.load(open(path, encoding="utf-8")))
 
 if __name__ == "__main__":
-    train = json.load(open("data/merged_clean/captions_train.json", encoding="utf-8"))
+    from pathlib import Path
+
+    from retrieval.paths import DATA_DIR
+    train = json.load(open(Path(DATA_DIR) / "captions_train.json", encoding="utf-8"))
     vocab = Vocab.build([a["caption"] for a in train["annotations"]])  # chỉ build từ train
-    vocab.save("data/merged_clean/vocab.json")
+    vocab.save(Path(DATA_DIR) / "vocab.json")
     print(len(vocab), vocab.decode(vocab.encode(train["annotations"][0]["caption"])))

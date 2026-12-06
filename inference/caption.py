@@ -1,10 +1,10 @@
 """caption() theo interface CaptionModel (T01, T14) cho MỌI mô hình: kiến trúc tự đọc từ checkpoint.
 
-    python -m inference.caption --ckpt checkpoints/vit_s2/best.pt anh.jpg
-    python -m inference.caption --ckpt checkpoints/cnn_lstm/best.pt anh.jpg thu_muc_anh/ --mode detailed --n 3
+    python -m inference.caption --ckpt storage/models/checkpoints/vit_s2/best.pt anh.jpg
+    python -m inference.caption --ckpt storage/models/checkpoints/cnn_lstm/best.pt anh.jpg thu_muc_anh/ --mode detailed --n 3
 
 Trong code:
-    m = CaptionModel("checkpoints/vit_s2/best.pt")
+    m = CaptionModel("storage/models/checkpoints/vit_s2/best.pt")
     m.caption(PIL.Image.open("anh.jpg"), length_mode="short", num_candidates=1)  # -> dict JSON mục 2
 """
 import argparse

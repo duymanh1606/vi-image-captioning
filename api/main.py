@@ -1,7 +1,7 @@
 """Ứng dụng FastAPI. Chạy từ thư mục gốc repo:
 
     uvicorn api.main:app --port 8000                  # tài liệu tự sinh: http://localhost:8000/docs
-    VIC_DB=vector_db VIC_TEXT_ENCODER=hash uvicorn api.main:app --reload
+    VIC_TEXT_ENCODER=hash uvicorn api.main:app --reload
 
 Qdrant local chỉ cho 1 process mở thư mục DB: đang chạy API thì không chạy được retrieval.index (và ngược lại),
 trừ khi dùng Qdrant server (VIC_QDRANT_URL). Cấu hình: api/config.py.

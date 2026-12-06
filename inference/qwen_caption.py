@@ -1,13 +1,13 @@
 """Chạy / chấm Qwen3.5 (đã fine-tune LoRA bằng notebooks/04_finetune_colab.ipynb) trên máy local, chỉ cần transformers.
 
 Model gốc + adapter LoRA tải từ Drive (runs/qwen35_2b/lora/), quantize 4-bit lúc nạp (~1.9 GB VRAM với 2B):
-    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora exports/qwen35_2b_lora --load_in_4bit \\
-        --split test --out_dir checkpoints/qwen35_2b/test --version qwen35-2b-lora
-    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora exports/qwen35_2b_lora --load_in_4bit anh.jpg
+    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit \\
+        --split test --out_dir storage/models/checkpoints/qwen35_2b/test --version qwen35-2b-lora
+    python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit anh.jpg
 
 Zero-shot (model gốc, chưa fine-tune):
     python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --load_in_4bit --split test \\
-        --out_dir checkpoints/qwen35_2b_zeroshot/test --version qwen35-2b-zeroshot
+        --out_dir storage/models/checkpoints/qwen35_2b_zeroshot/test --version qwen35-2b-zeroshot
 
 Prompt / kích thước ảnh lấy từ qwen_config.json mà notebook lưu cùng adapter (giống hệt lúc train). Sinh caption greedy,
 chỉ giữ câu đầu, chấm bằng evaluation.metrics -> điểm so sánh được với 3 mô hình còn lại (evaluation.compare).
@@ -22,6 +22,8 @@ from pathlib import Path
 
 import torch
 from PIL import Image
+
+from retrieval import paths
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULTS = {"prompt": "Mô tả bức ảnh bằng một câu tiếng Việt.", "img_size": 448}
@@ -127,10 +129,10 @@ def main():
     ap.add_argument("--load_in_4bit", action="store_true", help="quantize lúc nạp (không cần với bản đã xuất 4-bit)")
     ap.add_argument("--prompt", help="mặc định: lấy từ qwen_config.json của bản xuất")
     ap.add_argument("--img_size", type=int)
-    ap.add_argument("--data_dir", default="data/merged_clean")
+    ap.add_argument("--data_dir", default=paths.DATA_DIR)
     ap.add_argument("--split", help="val / test: sinh caption cho cả split rồi chấm")
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--out_dir", help="mặc định checkpoints/qwen_local/<split>")
+    ap.add_argument("--out_dir", help="mặc định storage/models/checkpoints/qwen_local/<split>")
     ap.add_argument("--version", default="qwen35-2b-lora-4bit-local", help="tên hiện trong bảng so sánh")
     a = ap.parse_args()
 
@@ -138,7 +140,7 @@ def main():
     print(f"nạp {a.model}{' + ' + a.lora if a.lora else ''} | VRAM {torch.cuda.memory_allocated() / 2 ** 30:.2f} GB"
           f" | prompt {cap.prompt!r} | img_size {cap.img_size}")
     if a.split:
-        evaluate_split(cap, a.data_dir, a.split, a.out_dir or f"checkpoints/qwen_local/{a.split}", a.version,
+        evaluate_split(cap, a.data_dir, a.split, a.out_dir or f"{paths.CHECKPOINTS}/qwen_local/{a.split}", a.version,
                        a.limit, a.model)
     for p in iter_images(a.images):
         print(p, "->", cap.caption(p))

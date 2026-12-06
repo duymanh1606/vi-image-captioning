@@ -1,7 +1,7 @@
 """Hàm tìm kiếm cho tầng API (C): câu tiếng Việt + model M -> danh sách ảnh kèm điểm.
 
     from retrieval.search import Retriever
-    r = Retriever("vector_db")                       # hoặc Retriever(url="http://localhost:6333")
+    r = Retriever(paths.DB)                          # hoặc Retriever(url="http://localhost:6333")
     r.ports()       # MỌI cổng đã khai báo, kể cả chưa mở -> dropdown (cổng chưa mở hiện mờ, không chọn được)
                     # {"vit_trf": {"label", "state", "searchable", "collection", "text_encoder", "dim", "count", "total"}, ...}
                     # state: closed / indexing / partial / open (xem retrieval/registry.py)
@@ -12,7 +12,7 @@
     #   "latency_ms": {"encode", "search", "rerank", "total"}}
 
     Rerank (2 tầng): tìm vector lấy top rerank_top ứng viên -> cross-encoder chấm lại (câu truy vấn, caption) -> top k.
-    r = Retriever("vector_db", reranker="BAAI/bge-reranker-v2-m3")   # bật mặc định cho mọi lời gọi
+    r = Retriever(paths.DB, reranker="BAAI/bge-reranker-v2-m3")   # bật mặc định cho mọi lời gọi
     r.search(..., rerank=False)                                      # tắt riêng 1 lời gọi (rerank=True: bật)
 
     python -m retrieval.search "một người đàn ông đi xe máy trên phố" --model vit_trf --k 5
@@ -33,7 +33,8 @@ import json
 import time
 from pathlib import Path
 
-from retrieval import utf8_stdio
+from retrieval import paths, utf8_stdio
+from retrieval.paths import DB
 from retrieval.ports import get_reranker, get_text_encoder
 from retrieval.registry import PORTS, SEARCHABLE, TOTAL_IMAGES, PortClosedError, check_port, port_state, read_status
 from retrieval.store import VectorStore
@@ -58,7 +59,7 @@ def rerank_hits(rr, query, hits):
 
 
 class Retriever:
-    def __init__(self, db="vector_db", url=None, preferred_encoder=DEFAULT_TEXT_ENCODER, status_dir=None,
+    def __init__(self, db=DB, url=None, preferred_encoder=DEFAULT_TEXT_ENCODER, status_dir=None,
                  total_images=TOTAL_IMAGES, reranker=None, rerank_top=RERANK_TOP):
         self.store = VectorStore(db, url)
         self.preferred_encoder = preferred_encoder
@@ -156,7 +157,7 @@ def main():
     ap.add_argument("--rerank", action="store_true", help="xếp lại top --rerank_top bằng cross-encoder")
     ap.add_argument("--reranker", default=DEFAULT_RERANKER)
     ap.add_argument("--rerank_top", type=int, default=RERANK_TOP)
-    ap.add_argument("--db", default="vector_db")
+    ap.add_argument("--db", default=DB)
     ap.add_argument("--url")
     ap.add_argument("--list", action="store_true", help="liệt kê cổng tìm được")
     ap.add_argument("--ports", action="store_true", help="liệt kê mọi cổng đã khai báo + trạng thái")

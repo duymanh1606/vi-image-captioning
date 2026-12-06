@@ -28,6 +28,7 @@ from tqdm import tqdm
 
 from retrieval import utf8_stdio
 from retrieval.captions import DATA_DIR, load_refs
+from retrieval.paths import DB
 from retrieval.ports import get_reranker, get_text_encoder
 from retrieval.search import RERANK_TOP, Retriever
 from retrieval.store import collection_name
@@ -149,7 +150,7 @@ def main():
     ap.add_argument("--latency_n", type=int, default=200, help="số truy vấn đo độ trễ")
     ap.add_argument("--reranker", help="vd BAAI/bge-reranker-v2-m3 (hash: chạy thử offline); bỏ trống = không rerank")
     ap.add_argument("--rerank_top", type=int, default=RERANK_TOP)
-    ap.add_argument("--db", default="vector_db")
+    ap.add_argument("--db", default=DB)
     ap.add_argument("--url")
     ap.add_argument("--data_dir", default=DATA_DIR)
     ap.add_argument("--out", default="results/retrieval_test", help="ghi <out>.json và <out>.md")

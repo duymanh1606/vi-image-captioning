@@ -1,14 +1,14 @@
-"""Nạp vector DB đã dựng sẵn (vector_db.zip từ Kaggle / Colab) vào máy này, KHÔNG nhúng lại caption nào.
+"""Nạp vector DB đã dựng sẵn (storage/vector_db/vector_db.zip từ Kaggle / Colab) vào máy này, KHÔNG nhúng lại caption nào.
 
-    python -m retrieval.restore vector_db.zip                               # -> ./vector_db (bản cũ đổi tên .bak-<giờ>)
+    python -m retrieval.restore                                             # zip mặc định -> storage/vector_db/qdrant (bản cũ đổi tên .bak-<giờ>)
     python -m retrieval.restore vector_db.zip --url http://localhost:6333   # chép vector vào Qdrant server (Docker)
     python -m retrieval.restore vector_db.zip --check                       # chỉ kiểm tra, không ghi gì
-    python -m retrieval.restore path/to/vector_db_dir --db vector_db        # nguồn là thư mục cũng được
+    python -m retrieval.restore path/to/vector_db_dir                       # nguồn là thư mục cũng được
 
 Trước khi ghi, mọi collection trong nguồn phải qua kiểm tra (sai 1 cái là dừng, DB đích giữ nguyên):
     - tên collection đúng schema <model>__<encoder>, model có trong PORTS (retrieval/registry.py)
     - caption trong DB khớp đúng captions/<model>.jsonl (bỏ qua nếu máy này không có file đó, hoặc --no_captions)
-    - image_id / file_name / split khớp data/merged_clean, vector đã chuẩn hoá L2, số chiều thống nhất
+    - image_id / file_name / split khớp storage/datasets/merged_clean, vector đã chuẩn hoá L2, số chiều thống nhất
 Vì sao cần: nhúng lại 5 model x 8.174 caption bằng bge-m3 mất ~40 phút trên CPU, còn chép vector chỉ vài chục giây.
 
 Đích local: giải nén cạnh thư mục đích rồi đổi tên (nguyên tử). API đang mở DB cũ thì bị từ chối thay vì làm hỏng DB.
@@ -32,6 +32,7 @@ import numpy as np
 
 from retrieval import utf8_stdio
 from retrieval.captions import CAPTIONS_DIR, DATA_DIR, corpus_path, load_images, read_corpus, row_captions
+from retrieval.paths import DB, ZIP
 from retrieval.registry import PORTS
 from retrieval.reranker import DEFAULT_RERANKER
 from retrieval.store import SEP, VectorStore, parse_collection
@@ -118,7 +119,7 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
             bad = [p.id for p in recs if p.id not in images or images[p.id]["file_name"] != p.payload.get("file_name")
                    or images[p.id]["split"] != p.payload.get("split")]
             if bad:
-                errs.append(f"{len(bad)} điểm không khớp data/merged_clean (vd image_id {bad[:3]})")
+                errs.append(f"{len(bad)} điểm không khớp {data_dir} (vd image_id {bad[:3]})")
         cpath = corpus_path(model, captions_dir)
         if use_captions and cpath.exists():
             # multivector: so cả n-best; corpus đổi giữa 1 câu và n-best cũng tính là lệch
@@ -228,8 +229,8 @@ def fetch_encoder(name, kind="text encoder"):
 def main():
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", nargs="?", default="vector_db.zip", help="vector_db.zip hoặc thư mục Qdrant local")
-    ap.add_argument("--db", default="vector_db", help="đích: thư mục Qdrant local")
+    ap.add_argument("source", nargs="?", default=ZIP, help="vector_db.zip hoặc thư mục Qdrant local")
+    ap.add_argument("--db", default=DB, help="đích: thư mục Qdrant local")
     ap.add_argument("--url", help="đích: Qdrant server, vd http://localhost:6333 (bỏ qua --db)")
     ap.add_argument("--status_dir", help="file tiến độ cho API (mặc định <db>/status)")
     ap.add_argument("--data_dir", default=DATA_DIR)

@@ -4,7 +4,7 @@
                Có thì mỗi ảnh nhiều vector trong DB, điểm của ảnh = câu khớp truy vấn nhất (MaxSim).
 
     python -m retrieval.captions import predictions.json --model cnn_lstm      # file Output của notebook Kaggle của A
-    python -m retrieval.captions import checkpoints/vit_s2/pred_test_beam3.json --model vit_trf
+    python -m retrieval.captions import storage/models/checkpoints/vit_s2/pred_test_beam3.json --model vit_trf
     python -m retrieval.captions human        # baseline: câu ĐẦU TIÊN người viết của mỗi ảnh (cận trên)
     python -m retrieval.captions stats        # số ảnh đã có caption theo split, cho từng model
 
@@ -22,9 +22,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from retrieval import utf8_stdio
+from retrieval.paths import DATA_DIR
 from retrieval.registry import check_port
 
-DATA_DIR = "data/merged_clean"
 CAPTIONS_DIR = "captions"
 SPLITS = ("test", "val", "train")          # test trước: đủ để chấm recall sớm nhất
 HUMAN = "human"

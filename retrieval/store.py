@@ -11,7 +11,7 @@ Schema
                      + captions (n-best, đúng thứ tự vector) nếu multivector
 
 Hai chế độ, cùng một code:
-    VectorStore("vector_db")                    Qdrant local: một thư mục trên đĩa, không cần server (khi dev)
+    VectorStore(paths.DB)                      Qdrant local: một thư mục trên đĩa, không cần server (khi dev)
     VectorStore(url="http://localhost:6333")    Qdrant server chạy bằng Docker (khi đóng gói, nhiều process cùng đọc)
 Chế độ local chỉ cho MỘT process mở thư mục DB một lúc: đang chạy API thì dừng API rồi mới index, hoặc dùng server.
 Tìm ở chế độ local: Qdrant local tính brute-force bằng Python (~45 ms / 8k vector, multivector chậm gấp ~4) -> lần tìm
@@ -20,7 +20,9 @@ Chỉ 1 process mở được DB local nên cache không bị cũ; ghi qua chín
 """
 import numpy as np
 
+from retrieval import paths
 from retrieval.captions import check_model_code
+from retrieval.paths import DB
 
 SEP = "__"
 PAYLOAD_FIELDS = ("image_id", "file_name", "split", "source", "caption")
@@ -43,7 +45,7 @@ def split_filter(split):
 
 
 class VectorStore:
-    def __init__(self, path="vector_db", url=None):
+    def __init__(self, path=DB, url=None):
         from qdrant_client import QdrantClient
         self.url = url
         self.client = QdrantClient(url=url) if url else QdrantClient(path=str(path))

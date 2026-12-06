@@ -29,7 +29,7 @@ Ai cung cấp (provider), tự chọn lúc chạy:
 Kiểm tra một provider có khớp cổng không (A chạy lệnh này trước khi bàn giao):
     python -m retrieval.ports                                             # đang dùng provider nào
     python -m retrieval.ports --check --text_encoder hash
-    python -m retrieval.ports --check --text_encoder BAAI/bge-m3 --captioner vit_trf --ckpt checkpoints/vit_s2/best.pt
+    python -m retrieval.ports --check --text_encoder BAAI/bge-m3 --captioner vit_trf --ckpt storage/models/checkpoints/vit_s2/best.pt
 """
 import argparse
 import importlib
@@ -41,6 +41,7 @@ from typing import Protocol
 import numpy as np
 
 from retrieval import utf8_stdio
+from retrieval.paths import DATA_DIR
 
 DEFAULT_PROVIDER = "model.registry"
 
@@ -196,7 +197,7 @@ def main():
     ap.add_argument("--qwen", help="(adapter tạm) model Qwen gốc")
     ap.add_argument("--lora")
     ap.add_argument("--load_in_4bit", action="store_true")
-    ap.add_argument("--image", help="ảnh để thử caption; mặc định ảnh đầu tiên trong data/merged_clean/images")
+    ap.add_argument("--image", help="ảnh để thử caption; mặc định ảnh đầu tiên trong <DATA_DIR>/images")
     a = ap.parse_args()
 
     print("provider:", provider_name())
@@ -207,7 +208,7 @@ def main():
         results += [("text_encoder", n, ok) for n, ok in check_text_encoder(get_text_encoder(a.text_encoder),
                                                                             a.text_encoder)]
     if a.captioner:
-        image = a.image or str(next(Path("data/merged_clean/images").glob("*.jpg")))
+        image = a.image or str(next(Path(DATA_DIR, "images").glob("*.jpg")))
         kw = {k: v for k, v in dict(ckpt=a.ckpt, qwen=a.qwen, lora=a.lora, load_in_4bit=a.load_in_4bit).items() if v}
         checks, text = check_captioner(get_captioner(a.captioner, **kw), a.captioner, image)
         print(f"caption({Path(image).name}) = {text!r}")

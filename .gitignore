@@ -1,5 +1,7 @@
 # ===== Dữ liệu =====
-# Dataset (rất nặng, không đưa lên git)
+# Mọi dữ liệu / checkpoint / vector DB ngoài git gom ở storage/ (retrieval/paths.py)
+storage/**
+vic-*.tar
 data/
 *.zip
 
@@ -46,3 +48,8 @@ results/*
 !results/retrieval/
 .v-flow/
 
+# ===== Ngoại lệ: README giải thích từng thư mục storage/ =====
+# Để cuối file vì phải đè các mẫu checkpoints/, exports/, vector_db*/ ở trên. README của adapter HF trong exports/ vẫn bỏ qua.
+!storage/**/
+!storage/**/README.md
+storage/models/exports/*/README.md

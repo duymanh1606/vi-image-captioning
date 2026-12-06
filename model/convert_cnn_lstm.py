@@ -1,6 +1,6 @@
 """Chuyển checkpoint CNN + LSTM do B train (định dạng riêng) sang định dạng chung của repo.
 
-    python -m model.convert_cnn_lstm best_model_cnn_lstm.zip --data_dir data/merged_clean --out checkpoints/cnn_lstm/best.pt
+    python -m model.convert_cnn_lstm      # storage/models/sources/best_model_cnn_lstm.zip -> storage/models/checkpoints/cnn_lstm/best.pt
 
 Checkpoint của B chỉ có {"encoder_state_dict", "decoder_state_dict", "optimizer_state_dict"}: không có "arch",
 "config", và KHÔNG kèm vocab. Kiến trúc trùng CNNLSTMCaptioner (ResNet-101, enc 512, embed 256, LSTM 512), chỉ khác
@@ -23,6 +23,7 @@ import torch
 from model.cnn_lstm import CNNLSTMCaptioner
 from model.factory import model_version
 from model.tokenizer import Vocab, tokenize
+from retrieval import paths
 
 MIN_FREQ = 5
 
@@ -66,9 +67,9 @@ def convert(src, data_dir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("src", help="checkpoint gốc của B (vd best_model_cnn_lstm.zip)")
-    ap.add_argument("--data_dir", default="data/merged_clean")
-    ap.add_argument("--out", default="checkpoints/cnn_lstm/best.pt")
+    ap.add_argument("src", nargs="?", default=str(Path(paths.SOURCES, "best_model_cnn_lstm.zip")), help="checkpoint gốc của B")
+    ap.add_argument("--data_dir", default=paths.DATA_DIR)
+    ap.add_argument("--out", default=str(Path(paths.CHECKPOINTS, "cnn_lstm", "best.pt")))
     a = ap.parse_args()
     model, vocab = convert(a.src, a.data_dir)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

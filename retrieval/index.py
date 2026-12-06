@@ -1,6 +1,6 @@
 """Pipeline embed theo lô: captions/<model>.jsonl -> text encoder -> collection của model trong vector DB.
 
-    python -m retrieval.index --model vit_trf                          # encoder mặc định BAAI/bge-m3, DB ./vector_db
+    python -m retrieval.index --model vit_trf                          # encoder mặc định BAAI/bge-m3, DB storage/vector_db/qdrant
     python -m retrieval.index --model human cnn_lstm vit_trf cnn_trf qwen
     python -m retrieval.index --model human --text_encoder hash        # chạy thử offline, không tải model nào
     python -m retrieval.index --model vit_trf --url http://localhost:6333     # Qdrant server (Docker)
@@ -24,6 +24,7 @@ from tqdm import tqdm
 from retrieval import utf8_stdio
 import numpy as np
 
+from retrieval.paths import DB
 from retrieval.captions import CAPTIONS_DIR, DATA_DIR, corpus_path, load_images, read_corpus, row_captions
 from retrieval.ports import get_text_encoder, provider_name
 from retrieval.store import VectorStore
@@ -58,7 +59,7 @@ class Status:
 
 
 def index_model(store, enc, model, captions_dir=CAPTIONS_DIR, data_dir=DATA_DIR, batch=256, recreate=False,
-                status_dir="vector_db/status"):
+                status_dir=None):
     path = corpus_path(model, captions_dir)
     rows = read_corpus(path)
     if not rows:
@@ -72,7 +73,7 @@ def index_model(store, enc, model, captions_dir=CAPTIONS_DIR, data_dir=DATA_DIR,
     have = {p.id: key(p.payload) for p in store.scroll(name, fields=("caption", "captions"))}
     todo = [r for r in rows if have.get(r["image_id"]) != (tuple(r["captions"]) if multi else r["caption"])]
     stale = len(set(have) - {r["image_id"] for r in rows})
-    st = Status(status_dir, name, model=model, text_encoder=enc.name, dim=enc.dim, multi=multi)
+    st = Status(status_dir or Path(DB) / "status", name, model=model, text_encoder=enc.name, dim=enc.dim, multi=multi)
     st.write(state="running", total=len(rows), done=len(rows) - len(todo), skipped=len(rows) - len(todo))
     try:
         with tqdm(total=len(rows), initial=len(rows) - len(todo), desc=name, unit="ảnh") as bar:
@@ -100,7 +101,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", nargs="+", required=True, help="mã model, đọc captions/<model>.jsonl")
     ap.add_argument("--text_encoder", default=DEFAULT_TEXT_ENCODER)
-    ap.add_argument("--db", default="vector_db", help="thư mục Qdrant local")
+    ap.add_argument("--db", default=DB, help="thư mục Qdrant local")
     ap.add_argument("--url", help="URL Qdrant server, vd http://localhost:6333 (bỏ qua --db)")
     ap.add_argument("--captions_dir", default=CAPTIONS_DIR)
     ap.add_argument("--data_dir", default=DATA_DIR)

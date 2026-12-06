@@ -1,12 +1,12 @@
 """[CẦN GPU - chạy trên Kaggle] Sinh caption cho toàn bộ ảnh bằng 1 mô hình -> captions/<model>.jsonl.
 
-    python -m retrieval.caption_corpus --model vit_trf  --ckpt checkpoints/vit_s2/best.pt
-    python -m retrieval.caption_corpus --model cnn_trf  --ckpt checkpoints/cnn_trf/best.pt
-    python -m retrieval.caption_corpus --model cnn_lstm --ckpt checkpoints/cnn_lstm/best.pt
-    python -m retrieval.caption_corpus --model qwen --qwen Qwen/Qwen3.5-2B --lora exports/qwen35_2b_lora --load_in_4bit
+    python -m retrieval.caption_corpus --model vit_trf  --ckpt storage/models/checkpoints/vit_s2/best.pt
+    python -m retrieval.caption_corpus --model cnn_trf  --ckpt storage/models/checkpoints/cnn_trf/best.pt
+    python -m retrieval.caption_corpus --model cnn_lstm --ckpt storage/models/checkpoints/cnn_lstm/best.pt
+    python -m retrieval.caption_corpus --model qwen --qwen Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit
 
 Nhiều caption mỗi ảnh (tăng recall: ảnh có nhiều cách tả, ảnh trùng caption top-1 vẫn tách được nhau):
-    python -m retrieval.caption_corpus --model vit_trf --ckpt checkpoints/vit_s2/best.pt --n_captions 5
+    python -m retrieval.caption_corpus --model vit_trf --ckpt storage/models/checkpoints/vit_s2/best.pt --n_captions 5
     -> mỗi dòng thêm "captions" (n-best, câu đầu giữ nguyên caption cũ nếu đã có). Chạy được trên corpus 1 câu sẵn có:
        ảnh chưa đủ n câu được sinh lại và ghi nối thêm (dòng sau thắng). Sau đó index lại với --recreate.
     Qwen không có n-best -> vẫn 1 câu / ảnh.

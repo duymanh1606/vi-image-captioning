@@ -5,16 +5,22 @@
     python -m pipeline serve              # chỉ chạy app
     python -m pipeline restore eval       # chạy vài bước, theo thứ tự đã viết
     python -m pipeline docker             # bản Docker: build -> qdrant -> restore (chép vector, không nhúng lại) -> app
+    python -m pipeline pack               # đóng gói storage/ phần cần để chạy app -> vic-runtime.tar (sang máy khác)
+    python -m pipeline pack --full        # cả storage/ (dataset gốc, checkpoint, ...) -> vic-full.tar
+
+Dữ liệu ngoài git nằm hết trong storage/ (cấu trúc: retrieval/paths.py). Sang máy mới: clone repo, giải nén tar ở gốc
+repo (tar -xf vic-runtime.tar), rồi python -m pipeline.
 
 Các bước (bước nào đã xong thì tự bỏ qua, chạy lại bao nhiêu lần cũng được):
-    check    có đủ data/merged_clean, captions/<model>.jsonl, vector_db.zip; Python có đủ thư viện
-    restore  python -m retrieval.restore vector_db.zip -> vector_db/ (kiểm tra caption khớp rồi mới thay DB)
+    check    có đủ storage/datasets/merged_clean, captions/<model>.jsonl, storage/vector_db/vector_db.zip; đủ thư viện
+    restore  python -m retrieval.restore vector_db.zip -> storage/vector_db/qdrant (kiểm tra caption khớp rồi mới thay DB)
     eval     python -m retrieval.evaluate trên test -> results/retrieval_local.{json,md}, đối chiếu recall với
              results/retrieval/retrieval_test.json đã commit (lệch > 0,5 điểm % thì báo)
-    thumbs   python -m api.thumbnails -> data/thumbs/ (ảnh còn thiếu)
+    thumbs   python -m api.thumbnails -> storage/cache/thumbs/ (ảnh còn thiếu)
     web      npm ci (khi chưa có node_modules) + npm run build -> web/dist (khi mã nguồn mới hơn bản build)
     test     pytest (API) + npm test (giao diện)
     serve    uvicorn api.main:app
+    pack     (chỉ khi gọi tên) tar storage/ để chép sang máy khác
 
 Cần: Python đã cài requirements-infer/retrieval/api, Node 20+ (bước web, test). Docker chỉ cho bước docker.
 """
@@ -24,9 +30,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.request
 from pathlib import Path
+
+from retrieval import paths
 
 ROOT = Path(__file__).resolve().parent
 PY = sys.executable
@@ -142,13 +151,13 @@ def evaluate(a):
 
 def thumbs(a):
     say("thumbs: ảnh thu nhỏ cho lưới kết quả")
-    d = ROOT / "data" / "thumbs"
+    d = ROOT / a.thumb_dir
     n_img = sum(1 for _ in (ROOT / a.data_dir / "images").iterdir())
     n = sum(1 for _ in d.glob("*.webp")) if d.exists() else 0
     if n >= n_img:
         print(f"  đã có {n}/{n_img}, bỏ qua")
         return
-    run([PY, "-m", "api.thumbnails", "--data_dir", a.data_dir, "--out", d.relative_to(ROOT)])
+    run([PY, "-m", "api.thumbnails", "--data_dir", a.data_dir, "--out", a.thumb_dir])
 
 
 def _newest(paths):
@@ -185,7 +194,7 @@ def test(a):
 def serve(a):
     say(f"serve: http://localhost:{a.port}  (API: /docs, dừng: Ctrl+C)")
     run([PY, "-m", "uvicorn", "api.main:app", "--host", a.host, "--port", a.port],
-        env={"VIC_DB": a.db, "VIC_DATA_DIR": a.data_dir})
+        env={"VIC_DB": a.db, "VIC_DATA_DIR": a.data_dir, "VIC_THUMB_DIR": a.thumb_dir})
 
 
 def wait_ready(url, timeout):
@@ -205,17 +214,18 @@ def docker(a):
     say("docker: build image -> qdrant -> restore (chép vector từ zip) -> app")
     if not shutil.which("docker"):
         raise SystemExit("không thấy docker")
-    # docker compose tự tạo thư mục rỗng cho đường dẫn bind mount không tồn tại (kể cả ./vector_db.zip) -> lỗi khó hiểu
+    # docker compose tự tạo thư mục rỗng cho đường dẫn bind mount không tồn tại (kể cả vector_db.zip) -> lỗi khó hiểu
     # trong container. Kiểm tra trên máy host trước.
-    data = ROOT / "data" / "merged_clean"
+    data = ROOT / paths.DATA_DIR                      # docker-compose.yml gắn đúng các đường dẫn mặc định này
     missing = [str(p.relative_to(ROOT)) for p in (data / "images", data / "captions_test.json") if not p.exists()]
     if missing:
-        raise SystemExit(f"thiếu {missing}: giải nén data/merged_clean.zip (Drive vietcaption/) vào data/merged_clean/")
-    zip_path = ROOT / a.zip
+        raise SystemExit(f"thiếu {missing}: giải nén merged_clean.zip (Drive vietcaption/) vào {paths.DATA_DIR}/")
+    (ROOT / paths.THUMB_DIR).mkdir(parents=True, exist_ok=True)
+    zip_path = ROOT / paths.ZIP
     if zip_path.is_dir():
-        raise SystemExit(f"{a.zip} là thư mục (docker tạo khi chạy compose lúc chưa có zip): xoá đi rồi chép zip vào")
+        raise SystemExit(f"{paths.ZIP} là thư mục (docker tạo khi chạy compose lúc chưa có zip): xoá đi rồi chép zip vào")
     if not zip_path.exists():
-        raise SystemExit(f"thiếu {a.zip}: không có zip thì nhúng lại từ captions/ bằng "
+        raise SystemExit(f"thiếu {paths.ZIP}: không có zip thì nhúng lại từ captions/ bằng "
                          f"`docker compose --profile index run --rm indexer`")
     dc = ["docker", "compose"]
     run(dc + ["build"])
@@ -226,8 +236,39 @@ def docker(a):
     print(f"  sẵn sàng: {ready}\n  giao diện http://localhost:{a.port} | dừng: docker compose down")
 
 
+# pack: phần cần để chạy app (captions/ đã có trong git) / toàn bộ storage/ (trừ Qdrant local: sinh lại từ zip)
+PACK_RUNTIME = [paths.DATA_DIR, paths.ZIP, paths.THUMB_DIR]
+PACK_SKIP_FULL = [paths.DB]
+
+
+def pack(a):
+    kind = "full" if a.full else "runtime"
+    out = ROOT / (a.out or f"vic-{kind}.tar")
+    if a.full:
+        items, skip = [str(paths.STORAGE)], {str((ROOT / s).resolve()) for s in PACK_SKIP_FULL}
+    else:
+        readmes = [str(p) for p in (paths.STORAGE / "README.md", paths.VECTOR / "README.md",
+                                    paths.STORAGE / "cache" / "README.md") if (ROOT / p).exists()]
+        items, skip = PACK_RUNTIME + readmes, set()
+    say(f"pack: {kind} -> {out.name}")
+    missing = [i for i in items if not (ROOT / i).exists()]
+    if missing:
+        raise SystemExit(f"thiếu {missing}")
+
+    def keep(ti):                             # bỏ Qdrant local (+ bản .bak) khi --full: sinh lại từ vector_db.zip
+        p = str((ROOT / ti.name).resolve())
+        return None if any(p == s or p.startswith(s + os.sep) or p.startswith(s + ".bak-") for s in skip) else ti
+
+    with tarfile.open(out, "w") as tar:       # không nén: ảnh jpg / webp / zip đã nén sẵn
+        for i in items:
+            print(f"  + {i}", flush=True)
+            tar.add(i, filter=keep)
+    print(f"  {out.stat().st_size / 2**30:.2f} GB -> {out}\n"
+          f"  máy mới: clone repo, chép {out.name} vào gốc repo, tar -xf {out.name}, rồi python -m pipeline")
+
+
 STEP = {"check": check, "restore": restore, "eval": evaluate, "thumbs": thumbs, "web": web, "test": test,
-        "serve": serve, "docker": docker}
+        "serve": serve, "docker": docker, "pack": pack}
 
 
 def main():
@@ -237,13 +278,16 @@ def main():
     ap.add_argument("stages", nargs="*", metavar="bước", help=f"một hoặc nhiều trong {list(STEP)}; bỏ trống = {STAGES}")
     ap.add_argument("--skip", nargs="+", default=[], choices=list(STEP), help="bỏ các bước này")
     ap.add_argument("--serve", action="store_true", help="chạy xong thì chạy app luôn")
-    ap.add_argument("--zip", default="vector_db.zip")
-    ap.add_argument("--db", default="vector_db")
-    ap.add_argument("--data_dir", default="data/merged_clean")
+    ap.add_argument("--zip", default=paths.ZIP)
+    ap.add_argument("--db", default=paths.DB)
+    ap.add_argument("--data_dir", default=paths.DATA_DIR)
+    ap.add_argument("--thumb_dir", default=paths.THUMB_DIR)
     ap.add_argument("--models", nargs="+", default=MODELS, help="model cần có caption + chấm điểm")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", default="8000")
     ap.add_argument("--force", action="store_true", help="restore lại zip, build lại web dù không đổi")
+    ap.add_argument("--full", action="store_true", help="pack: cả storage/ thay vì chỉ phần chạy app")
+    ap.add_argument("--out", help="pack: tên file tar (mặc định vic-runtime.tar / vic-full.tar)")
     a = ap.parse_args()
     os.chdir(ROOT)
     if bad := [s for s in a.stages if s not in STEP]:
@@ -255,7 +299,7 @@ def main():
     t = time.time()
     for s in stages:
         STEP[s](a)
-    if "serve" not in stages and "docker" not in stages:
+    if not {"serve", "docker", "pack"} & set(stages):
         say(f"xong sau {time.time() - t:.0f}s. Chạy app: python -m pipeline serve  ->  http://localhost:{a.port}")
 
 

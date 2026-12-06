@@ -25,7 +25,7 @@ COPY requirements-retrieval.txt requirements-api.txt ./
 RUN pip install -r requirements-retrieval.txt -r requirements-api.txt pillow
 
 RUN useradd --create-home --uid 1000 app \
- && mkdir -p /hf /app/vector_db/status /app/data/thumbs /app/captions \
+ && mkdir -p /hf /app/vector_db/status /app/storage/cache/thumbs /app/captions \
  && chown -R app:app /hf /app
 COPY --chown=app:app api/ api/
 COPY --chown=app:app retrieval/ retrieval/
