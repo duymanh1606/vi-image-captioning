@@ -47,3 +47,5 @@ qdrant_storage/
 results/*
 !results/retrieval/
 .v-flow/
+
+*.tar.xz
