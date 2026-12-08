@@ -6,10 +6,12 @@ from model.tokenizer import Vocab, tokenize
 
 
 def metric_text(s):
+    # Tách âm tiết và bỏ dấu câu để chuẩn hoá văn bản trước khi chấm BLEU/CIDEr
     return " ".join(t for t in tokenize(s) if re.match(r"\w", t))
 
 
 def score(hyps, refs):
+    # Tính điểm BLEU-1, BLEU-4 và CIDEr bằng pycocoevalcap giữa câu sinh ra và câu tham chiếu
     from pycocoevalcap.bleu.bleu import Bleu
     from pycocoevalcap.cider.cider import Cider
     gts = {i: refs[i] for i in hyps}
@@ -24,6 +26,7 @@ def score(hyps, refs):
 
 @torch.no_grad()
 def evaluate(model, loader, vocab, device, beam=1, max_len=24, rep_penalty=1.2, amp=False):
+    # Sinh caption cho DataLoader bằng greedy hoặc beam search rồi trả về điểm số và danh sách dự đoán
     model.eval()
     hyps, preds = {}, []
     for imgs, _, _, iids in loader:

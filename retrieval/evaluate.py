@@ -16,6 +16,7 @@ TIE_EPS = 1e-5
 
 
 def rank_stats(S, gold_col, ks):
+    # Tính Recall@K, MRR và MedR từ ma trận điểm S với xử lý chính xác trường hợp đồng điểm
     gold = S[np.arange(len(S)), gold_col][:, None]
     g = (S > gold + TIE_EPS).sum(1)
     t = (np.abs(S - gold) <= TIE_EPS).sum(1) - 1
@@ -27,6 +28,7 @@ def rank_stats(S, gold_col, ks):
 
 
 def rerank_scores(S, caps, queries, rr, top):
+    # Chấm lại top ứng viên của từng truy vấn bằng cross-encoder và cập nhật ma trận điểm
     S2 = S.copy()
     top = min(top, S.shape[1])
     for i, (_, q) in enumerate(tqdm(queries, desc=f"rerank {rr.name}", unit="câu", mininterval=10)):
@@ -39,6 +41,7 @@ def rerank_scores(S, caps, queries, rr, top):
 
 def evaluate_model(r, model, text_encoder, data_dir, split, ks, latency_n, seed=0, reranker=None,
                    rerank_top=RERANK_TOP):
+    # Đánh giá Recall@K, MRR, độ đa dạng caption, db_agree@10 và độ trễ p50/p95 của một model
     name = collection_name(model, text_encoder)
     multi = r.store.is_multi(name)
     recs = r.store.scroll(name, fields=("caption", "captions"), with_vectors=True, split=split)
@@ -95,11 +98,13 @@ def evaluate_model(r, model, text_encoder, data_dir, split, ks, latency_n, seed=
 
 
 def to_markdown(rows, ks):
+    # Định dạng bảng kết quả đánh giá retrieval ra chuỗi Markdown kèm chú thích
     cols = ["model", "captions_per_image", "reranker", "n_images", "n_queries", "unique_captions"] + \
            [f"R@{k}" for k in ks] + ["MRR", "MedR", "db_agree@10", "corpus_size", "encode_p50_ms", "search_p50_ms",
                                      "rerank_p50_ms", "total_p95_ms"]
     pct = {f"R@{k}" for k in ks} | {"MRR", "unique_captions"}
     def fmt(r, c):
+        # Định dạng giá trị từng ô trong bảng (đổi phần trăm, đánh dấu cảnh báo nếu thiếu ảnh)
         v = r.get(c, "-")
         if isinstance(v, str):
             return v
@@ -116,6 +121,7 @@ def to_markdown(rows, ks):
 
 
 def main():
+    # Chạy CLI đánh giá một hoặc nhiều model và xuất kết quả ra file JSON + Markdown
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--models", nargs="+", required=True)

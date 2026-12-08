@@ -11,6 +11,7 @@ from retrieval.ports import caption_many, get_captioner, provider_name
 
 
 def main():
+    # Sinh corpus caption (hỗ trợ n-best và chạy tiếp phần còn thiếu) ghi ra captions/<model>.jsonl
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="mã model trong vector DB, vd vit_trf")

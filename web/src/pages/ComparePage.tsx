@@ -62,6 +62,7 @@ export function ComparePage() {
     <>
       <div className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
         <SearchBar value={q} onSubmit={submit} buttonLabel="So sánh" />
+        {q ? <ExampleQueries onPick={submit} active={q} compact /> : null}
         {models.isError ? (
           <ErrorBanner error={models.error} onRetry={() => models.refetch()} compact />
         ) : models.isPending ? (

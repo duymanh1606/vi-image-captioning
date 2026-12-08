@@ -11,20 +11,24 @@ router = APIRouter(prefix="/api", tags=["tìm kiếm"])
 
 
 def image_urls(image_id):
+    # Sinh URL ảnh gốc và ảnh thu nhỏ tương ứng với image_id
     return {"image_url": f"/api/images/{image_id}", "thumb_url": f"/api/images/{image_id}/thumb"}
 
 
 def coverage(port):
+    # Tính tỷ lệ số ảnh đã index trên tổng số ảnh của kho dữ liệu
     return round(port["count"] / port["total"], 4) if port["total"] else 0.0
 
 
 def to_results(res):
+    # Chuyển kết quả trả về từ Retriever sang danh sách SearchResult chuẩn cho API
     return [{"rank": r["rank"], "image_id": r["image_id"], "score": r["score"], "dense_score": r["dense_score"],
              "rerank_score": r["rerank_score"], "caption": r["caption"], "matched_caption": r["matched_caption"],
              "split": r["split"], "source": r["source"], **image_urls(r["image_id"])} for r in res["results"]]
 
 
 def latency(res):
+    # Trích các thành phần độ trễ encode, search và rerank từ kết quả tìm kiếm
     return {p: res["latency_ms"][p] for p in ("encode", "search", "rerank")}
 
 
@@ -33,6 +37,7 @@ def latency(res):
              description="Câu truy vấn được nhúng bằng đúng text encoder của model đã chọn, rồi tìm láng giềng gần "
                          "nhất trong không gian riêng của model đó. score chỉ so được trong cùng 1 model.")
 def search(req: SearchRequest, request: Request):
+    # Xử lý POST /api/search tìm kiếm ảnh theo câu tiếng Việt trên một model
     t0 = time.perf_counter()
     res, port = get_service(request).search(req.query, req.model, req.k, req.split, req.rerank)
     results = to_results(res)
@@ -56,6 +61,7 @@ def search(req: SearchRequest, request: Request):
                          "request: lỗi nằm trong error của cột đó. Mã model lạ thì 400 cho cả request. "
                          "Không so score giữa các cột.")
 def compare(req: CompareRequest, request: Request):
+    # Xử lý POST /api/search/compare tìm cùng một câu trên nhiều model và trả kết quả từng cột
     t0 = time.perf_counter()
     columns = []
     for code, port, res, err in get_service(request).compare(req.query, req.models, req.k, req.split, req.rerank):

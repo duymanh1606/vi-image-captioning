@@ -1,4 +1,5 @@
 def utf8_stdio():
+    # Cấu hình lại stdout và stderr sang mã hoá UTF-8 để tránh lỗi hiển thị tiếng Việt
     import sys
     for s in (sys.stdout, sys.stderr):
         try:
