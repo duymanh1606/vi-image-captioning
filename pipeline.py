@@ -20,10 +20,12 @@ EVAL_TOL = 0.005
 
 
 def say(msg):
+    # In tiêu đề bước nổi bật ra màn hình
     print(f"\n\033[1m==> {msg}\033[0m", flush=True)
 
 
 def run(cmd, cwd=ROOT, env=None):
+    # Chạy lệnh con với biến môi trường bổ sung và dừng ngay nếu trả mã lỗi
     print("$ " + " ".join(str(c) for c in cmd), flush=True)
     r = subprocess.run([str(c) for c in cmd], cwd=cwd, env={**os.environ, **(env or {})})
     if r.returncode:
@@ -31,6 +33,7 @@ def run(cmd, cwd=ROOT, env=None):
 
 
 def npm():
+    # Tìm đường dẫn npm hoặc báo lỗi nếu máy chưa cài Node
     exe = shutil.which("npm")
     if not exe:
         raise SystemExit("không thấy npm: cài Node 20+ (bước web / test), hoặc bỏ bước đó: --skip web test")
@@ -38,6 +41,7 @@ def npm():
 
 
 def check(a):
+    # Kiểm tra đủ dữ liệu ảnh, file caption, vector_db.zip và đúng phiên bản thư viện
     say("check: dữ liệu, caption, vector DB, thư viện")
     problems = []
     data = ROOT / a.data_dir
@@ -79,6 +83,7 @@ def check(a):
 
 
 def _pkg_version(name):
+    # Lấy phiên bản package đã cài hoặc trả về None nếu chưa cài
     from importlib.metadata import PackageNotFoundError, version
     try:
         return version(name)
@@ -87,6 +92,7 @@ def _pkg_version(name):
 
 
 def restore(a):
+    # Giải nén và kiểm tra vector_db.zip vào Qdrant local rồi in bảng trạng thái cổng
     say(f"restore: {a.zip} -> {a.db}/")
     if not (ROOT / a.zip).exists():
         print(f"  không có {a.zip}, dùng {a.db}/ hiện có")
@@ -97,6 +103,7 @@ def restore(a):
 
 
 def evaluate(a):
+    # Đo Recall@K/MRR/độ trễ trên tập test và đối chiếu với kết quả mốc đã commit
     say("eval: Recall@K / MRR / độ trễ trên test, đối chiếu với kết quả đã commit")
     out = ROOT / "results" / "retrieval_local"
     run([PY, "-m", "retrieval.evaluate", "--models", *a.models, "--db", a.db, "--data_dir", a.data_dir,
@@ -124,6 +131,7 @@ def evaluate(a):
 
 
 def thumbs(a):
+    # Tạo trước toàn bộ ảnh thu nhỏ .webp nếu thư mục cache chưa đủ số lượng
     say("thumbs: ảnh thu nhỏ cho lưới kết quả")
     d = ROOT / a.thumb_dir
     n_img = sum(1 for _ in (ROOT / a.data_dir / "images").iterdir())
@@ -135,6 +143,7 @@ def thumbs(a):
 
 
 def _newest(paths):
+    # Tìm thời điểm chỉnh sửa mới nhất (mtime) trong các file/thư mục nguồn
     t = 0.0
     for p in paths:
         p = ROOT / p
@@ -144,6 +153,7 @@ def _newest(paths):
 
 
 def web(a):
+    # Cài npm packages khi cần và build giao diện React ra web/dist nếu mã nguồn mới hơn
     say("web: build giao diện -> web/dist")
     w = ROOT / "web"
     installed = w / "node_modules" / ".package-lock.json"
@@ -158,6 +168,7 @@ def web(a):
 
 
 def test(a):
+    # Chạy bộ kiểm thử tự động pytest (API/restore) và vitest (giao diện)
     say("test: API (pytest) + giao diện (vitest)")
     run([PY, "-m", "pytest", "-q"])
     if not (ROOT / "web" / "node_modules").exists():
@@ -166,12 +177,14 @@ def test(a):
 
 
 def serve(a):
+    # Khởi chạy server FastAPI bằng uvicorn với đường dẫn cấu hình theo tham số
     say(f"serve: http://localhost:{a.port}  (API: /docs, dừng: Ctrl+C)")
     run([PY, "-m", "uvicorn", "api.main:app", "--host", a.host, "--port", a.port],
         env={"VIC_DB": a.db, "VIC_DATA_DIR": a.data_dir, "VIC_THUMB_DIR": a.thumb_dir})
 
 
 def wait_ready(url, timeout):
+    # Chờ theo chu kỳ đến khi endpoint /api/ready phản hồi thành công hoặc hết timeout
     t = time.time()
     last = ""
     while time.time() - t < timeout:
@@ -185,6 +198,7 @@ def wait_ready(url, timeout):
 
 
 def docker(a):
+    # Build Docker image, bật Qdrant server, chạy restore từ zip rồi khởi động app
     say("docker: build image -> qdrant -> restore (chép vector từ zip) -> app")
     if not shutil.which("docker"):
         raise SystemExit("không thấy docker")
@@ -213,6 +227,7 @@ PACK_SKIP_FULL = [paths.DB]
 
 
 def pack(a):
+    # Đóng gói dữ liệu runtime hoặc toàn bộ storage/ thành file .tar để chuyển sang máy khác
     kind = "full" if a.full else "runtime"
     out = ROOT / (a.out or f"vic-{kind}.tar")
     if a.full:
@@ -227,6 +242,7 @@ def pack(a):
         raise SystemExit(f"thiếu {missing}")
 
     def keep(ti):
+        # Lọc bỏ thư mục DB cục bộ qdrant/ và các bản sao lưu .bak-* khỏi gói tar
         p = str((ROOT / ti.name).resolve())
         return None if any(p == s or p.startswith(s + os.sep) or p.startswith(s + ".bak-") for s in skip) else ti
 
@@ -243,6 +259,7 @@ STEP = {"check": check, "restore": restore, "eval": evaluate, "thumbs": thumbs, 
 
 
 def main():
+    # Phân tích tham số CLI và thực thi tuần tự các bước pipeline được yêu cầu
     from retrieval import utf8_stdio
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

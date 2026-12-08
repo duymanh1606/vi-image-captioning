@@ -8,6 +8,7 @@ DEFAULT_RERANKER = settings.section("retrieval").get("reranker") or "BAAI/bge-re
 
 class Reranker:
     def __init__(self, name=DEFAULT_RERANKER, device=None, batch_size=64, max_length=128):
+        # Nạp CrossEncoder để chấm lại độ khớp (dùng half precision trên CUDA, hoặc hash khi offline)
         self.name, self.batch_size = name, batch_size
         self.model = None
         if name != "hash":
@@ -21,6 +22,7 @@ class Reranker:
             self.device = "cpu"
 
     def score(self, query, texts):
+        # Tính mảng điểm tương đồng giữa một câu truy vấn và danh sách các caption ứng viên
         q, texts = normalize(query), [normalize(t) for t in texts]
         if not texts:
             return np.zeros(0, np.float32)

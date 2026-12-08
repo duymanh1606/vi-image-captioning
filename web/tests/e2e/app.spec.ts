@@ -9,6 +9,7 @@ test("tìm trên từng model qua giao diện", async ({ page }) => {
   await page.getByRole("searchbox").press("Enter");
   await expect(page).toHaveURL(/q=con/);
   await expect(page.getByText("3 kết quả")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Câu gợi ý" })).toBeVisible();
   await expect(page.getByText(/Model này mới có 3 \/ 12 ảnh/)).toBeVisible();
 
   await picker.selectOption("human");

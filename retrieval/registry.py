@@ -24,6 +24,7 @@ class PortClosedError(ValueError):
 
 
 def check_port(code):
+    # Kiểm tra mã model có nằm trong danh sách PORTS hay không, sai thì báo lỗi
     if code not in PORTS:
         raise UnknownPortError(f"mã model {code!r} không có trong danh sách cổng {sorted(PORTS)}: "
                                f"gõ nhầm, hoặc thêm 1 mục vào config/models.yaml")
@@ -31,6 +32,7 @@ def check_port(code):
 
 
 def read_status(status_dir, collection):
+    # Đọc file JSON tiến độ index của collection trong status_dir (trả None nếu thiếu/lỗi)
     if not status_dir:
         return None
     try:
@@ -40,6 +42,7 @@ def read_status(status_dir, collection):
 
 
 def is_running(status, now=None):
+    # Kiểm tra tiến trình index có đang chạy và mới cập nhật trong ngưỡng STALE_S hay không
     if not status or status.get("state") != "running":
         return False
     try:
@@ -52,6 +55,7 @@ def is_running(status, now=None):
 
 @lru_cache(maxsize=None)
 def total_images(data_dir=DATA_DIR):
+    # Đếm tổng số ảnh của kho dữ liệu (rơi về giá trị dự phòng nếu thiếu file dữ liệu)
     from retrieval.captions import load_images
     try:
         return len(load_images(data_dir))
@@ -60,6 +64,7 @@ def total_images(data_dir=DATA_DIR):
 
 
 def port_state(count, status=None, total=None):
+    # Suy ra trạng thái cổng (indexing / closed / partial / open) từ số vector và file tiến độ
     total = total_images() if total is None else total
     if is_running(status):
         return "indexing"
@@ -69,6 +74,7 @@ def port_state(count, status=None, total=None):
 
 
 def main():
+    # Chạy CLI in bảng trạng thái hoặc JSON của tất cả cổng mô hình trong DB
     import argparse
     from retrieval import utf8_stdio
     from retrieval.search import Retriever

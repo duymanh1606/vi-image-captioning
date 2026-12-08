@@ -14,6 +14,7 @@ from model.tokenizer import Vocab
 class CocoCaptions(Dataset):
 
     def __init__(self, data_dir, split, vocab, transform, max_len=24, limit=0):
+        # Đọc file COCO của split, gom caption theo ảnh và chuẩn bị danh sách tham chiếu để chấm điểm
         d = json.load(open(Path(data_dir) / f"captions_{split}.json", encoding="utf-8"))
         caps = defaultdict(list)
         for a in d["annotations"]:
@@ -26,9 +27,11 @@ class CocoCaptions(Dataset):
         self.vocab, self.transform, self.max_len = vocab, transform, max_len
 
     def __len__(self):
+        # Trả về số lượng ảnh có caption trong split
         return len(self.items)
 
     def __getitem__(self, i):
+        # Mở ảnh, áp dụng transform và mã hoá toàn bộ caption của ảnh thứ i thành tensor ID
         iid, path, caps = self.items[i]
         img = self.transform(Image.open(path).convert("RGB"))
         ids = [torch.tensor(self.vocab.encode(c, self.max_len)) for c in caps]
@@ -36,6 +39,7 @@ class CocoCaptions(Dataset):
 
 
 def collate(batch, pad_id=Vocab.PAD_ID):
+    # Gom batch ảnh thành tensor và trải phẳng các caption kèm chỉ số idx ánh xạ về từng ảnh
     imgs = torch.stack([b[0] for b in batch])
     seqs, idx = [], []
     for i, (_, ids, _) in enumerate(batch):
@@ -45,6 +49,7 @@ def collate(batch, pad_id=Vocab.PAD_ID):
 
 
 def load_or_build_vocab(data_dir, vocab_path=None, save_to=None):
+    # Nạp vocab.json có sẵn hoặc xây mới từ tập train nếu chưa tồn tại
     vpath = Path(vocab_path or Path(data_dir) / "vocab.json")
     if vpath.exists():
         return Vocab.load(vpath)

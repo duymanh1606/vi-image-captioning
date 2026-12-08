@@ -13,10 +13,12 @@ THUMB_QUALITY = int(settings.section("thumbnails").get("quality", 80))
 
 
 def thumb_path(thumb_dir, image_id) -> Path:
+    # Trả về đường dẫn file thumbnail .webp ứng với image_id
     return Path(thumb_dir) / f"{image_id}.webp"
 
 
 def make_thumbnail(src, size=THUMB_SIZE, quality=THUMB_QUALITY) -> bytes:
+    # Đọc ảnh gốc, thu nhỏ theo cạnh dài tối đa size và mã hoá sang bytes WebP
     with Image.open(src) as im:
         im = im.convert("RGB")
         im.thumbnail((size, size), Image.Resampling.LANCZOS)
@@ -26,6 +28,7 @@ def make_thumbnail(src, size=THUMB_SIZE, quality=THUMB_QUALITY) -> bytes:
 
 
 def write_atomic(path: Path, data: bytes):
+    # Ghi dữ liệu ra file tạm theo pid/thread rồi thay thế atomic bằng os.replace
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_bytes(data)
@@ -33,6 +36,7 @@ def write_atomic(path: Path, data: bytes):
 
 
 def build_all(images, image_dir, thumb_dir, size=THUMB_SIZE, quality=THUMB_QUALITY, force=False, progress=None):
+    # Tạo trước toàn bộ thumbnail cho danh sách ảnh (bỏ qua ảnh đã có trừ khi force=True)
     made, skipped, failed = 0, 0, []
     for iid, im in images.items():
         out = thumb_path(thumb_dir, iid)
@@ -50,6 +54,7 @@ def build_all(images, image_dir, thumb_dir, size=THUMB_SIZE, quality=THUMB_QUALI
 
 
 def main():
+    # Chạy CLI tạo trước toàn bộ ảnh thu nhỏ .webp kèm thanh tiến độ
     from tqdm import tqdm
 
     from retrieval import utf8_stdio

@@ -72,6 +72,7 @@ export function SearchPage() {
           </div>
           <SearchBar value={q} onSubmit={submit} error={validation} />
         </div>
+        {q ? <ExampleQueries onPick={submit} active={q} compact /> : null}
         <details className="text-sm text-stone-600" open={!!split || undefined}>
           <summary className="cursor-pointer select-none">Tuỳ chọn nâng cao</summary>
           <label className="mt-2 flex items-center gap-2">

@@ -23,6 +23,7 @@ BATCH = 512
 
 
 def sha256(path, chunk=1 << 22):
+    # Tính mã băm SHA-256 theo từng khối của một file trên đĩa
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while b := f.read(chunk):
@@ -31,6 +32,7 @@ def sha256(path, chunk=1 << 22):
 
 
 def fingerprint(src):
+    # Tạo vân tay SHA-256 cho file zip hoặc thư mục Qdrant nguồn để phát hiện trùng bản
     src = Path(src)
     if src.is_file():
         return {"source": src.name, "sha256": sha256(src), "bytes": src.stat().st_size}
@@ -42,6 +44,7 @@ def fingerprint(src):
 
 
 def already_restored(src_fp, db):
+    # Kiểm tra DB đích đã được khôi phục từ đúng bản nguồn có cùng sha256 hay chưa
     try:
         return json.loads((Path(db) / MARKER).read_text(encoding="utf-8"))["sha256"] == src_fp["sha256"]
     except (OSError, ValueError, KeyError):
@@ -49,6 +52,7 @@ def already_restored(src_fp, db):
 
 
 def extract(zip_path, into):
+    # Kiểm tra đường dẫn an toàn chống zip-slip, giải nén zip và trả về thư mục gốc chứa meta.json
     with zipfile.ZipFile(zip_path) as z:
         for n in z.namelist():
             if n.startswith("/") or ".." in Path(n).parts:
@@ -63,6 +67,7 @@ def extract(zip_path, into):
 
 
 def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captions=True):
+    # Đối chiếu toàn diện vector DB nguồn với metadata ảnh, chuẩn L2, số chiều và corpus captions
     images = load_images(data_dir) if data_dir and Path(data_dir).exists() else None
     if images is None:
         print(f"  (không có {data_dir}: bỏ qua kiểm tra image_id / file_name)")
@@ -117,6 +122,7 @@ def check_source(store, data_dir=DATA_DIR, captions_dir=CAPTIONS_DIR, use_captio
 
 
 def restore_local(src_root, db, fp, keep_backup=True):
+    # Kiểm tra lock DB cũ, đổi tên sang bản sao lưu .bak-* và đưa DB mới đã xác thực vào vị trí
     db = Path(db)
     if db.exists():
         try:
@@ -137,6 +143,7 @@ def restore_local(src_root, db, fp, keep_backup=True):
 
 
 def restore_server(src_store, infos, url, status_dir, batch=BATCH):
+    # Đẩy từng lô vector từ nguồn vào Qdrant server, cập nhật file status và xoá điểm thừa
     from qdrant_client import models
 
     from retrieval.index import Status
@@ -176,6 +183,7 @@ def restore_server(src_store, infos, url, status_dir, batch=BATCH):
 
 
 def fetch_encoder(name, kind="text encoder"):
+    # Tải sẵn trọng số encoder/reranker về cache HuggingFace và kiểm tra nạp được khi offline
     import os
     import subprocess
 
@@ -197,6 +205,7 @@ def fetch_encoder(name, kind="text encoder"):
 
 
 def main():
+    # Chạy CLI kiểm tra hoặc khôi phục vector DB vào thư mục local hay Qdrant server
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("source", nargs="?", default=ZIP, help="vector_db.zip hoặc thư mục Qdrant local")

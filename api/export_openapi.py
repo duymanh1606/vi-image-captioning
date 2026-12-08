@@ -7,6 +7,7 @@ from api.main import create_app
 
 
 def main():
+    # Sinh đặc tả OpenAPI từ FastAPI app và ghi ra docs/openapi.json để frontend tạo schema
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="docs/openapi.json")
     a = ap.parse_args()
