@@ -14,7 +14,7 @@ DESCRIPTION = """Tìm ảnh bằng câu tiếng Việt, chọn được từng m
 
 Luồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` (1 model) hoặc `POST /api/search/compare`
 (nhiều model, mỗi model 1 cột) → hiện `thumb_url` của từng kết quả.
-Mọi lỗi có dạng `{"error": {"code", "message", "details"}, "request_id"}`; xem docs/PLAN_C_api.md mục 3.5."""
+Mọi lỗi có dạng `{"error": {"code", "message", "details"}, "request_id"}`."""
 
 
 def setup_logging():

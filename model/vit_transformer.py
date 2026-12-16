@@ -3,7 +3,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from model.embedding import CaptionEmbedding
-from model.encoders import build_encoder, build_transform, cnn_stages, is_cnn  # noqa: F401
+from model.encoders import build_encoder, cnn_stages, is_cnn
 
 ARCH = "vit_trf"
 
