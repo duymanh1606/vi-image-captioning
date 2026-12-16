@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Tìm ảnh bằng câu tiếng Việt",
-  "description": "Tìm ảnh bằng câu tiếng Việt, chọn được từng model captioning.\n\nLuồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` (1 model) hoặc `POST /api/search/compare`\n(nhiều model, mỗi model 1 cột) → hiện `thumb_url` của từng kết quả.\nMọi lỗi có dạng `{\"error\": {\"code\", \"message\", \"details\"}, \"request_id\"}`; xem docs/PLAN_C_api.md mục 3.5.",
+  "description": "Tìm ảnh bằng câu tiếng Việt, chọn được từng model captioning.\n\nLuồng: `GET /api/models` (dựng bộ chọn model) → `POST /api/search` (1 model) hoặc `POST /api/search/compare`\n(nhiều model, mỗi model 1 cột) → hiện `thumb_url` của từng kết quả.\nMọi lỗi có dạng `{\"error\": {\"code\", \"message\", \"details\"}, \"request_id\"}`.",
   "version": "0.1.0"
  },
  "paths": {

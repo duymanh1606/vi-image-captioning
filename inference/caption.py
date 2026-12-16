@@ -74,9 +74,6 @@ class CaptionModel:
         return texts
 
 
-ViTTransformerCaptionModel = CaptionModel
-
-
 def iter_images(paths):
     for p in map(Path, paths):
         if p.is_dir():

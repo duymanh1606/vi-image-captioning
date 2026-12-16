@@ -1,0 +1,18 @@
+# Từ / cụm từ cấm trong caption trả cho người dùng (inference/postprocess.py).
+# Mỗi dòng một mục, viết thường, có dấu. So khớp theo nguyên ranh giới từ (âm tiết),
+# nên tránh từ đơn hay gặp trong caption bình thường (vd "chó", "súc vật", "óc chó").
+# Dòng bắt đầu bằng # là chú thích.
+địt
+đụ
+đéo
+lồn
+cặc
+buồi
+đĩ
+điếm
+mẹ kiếp
+đồ chó
+chó chết
+khốn nạn
+thằng ngu
+con đĩ

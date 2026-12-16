@@ -9,9 +9,9 @@ from pathlib import Path
 import torch
 from PIL import Image
 
+from inference.caption import iter_images
 from retrieval import paths
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULTS = {"prompt": "Mô tả bức ảnh bằng một câu tiếng Việt.", "img_size": 448}
 SKIP_QUANT = ["visual", "lm_head"]
 
@@ -104,15 +104,6 @@ def evaluate_split(cap, data_dir, split, out_dir, version, limit=0, model_name="
     print(f"{split}: {m} | {n_think} câu có <think> | {info['sec_per_image']}s/ảnh | VRAM {info['peak_vram_gb']} GB"
           f" -> {out_dir}")
     return m
-
-
-def iter_images(paths):
-    # Duyệt lần lượt các file ảnh từ danh sách đường dẫn hoặc thư mục đầu vào
-    for p in map(Path, paths):
-        if p.is_dir():
-            yield from sorted(f for f in p.iterdir() if f.suffix.lower() in IMAGE_EXTS)
-        else:
-            yield p
 
 
 def main():
