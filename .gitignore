@@ -46,6 +46,7 @@ qdrant_storage/
 .vflow-log/
 results/*
 !results/retrieval/
+!results/captioning/
 .v-flow/
 
 *.tar.xz

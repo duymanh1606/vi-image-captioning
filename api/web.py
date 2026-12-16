@@ -10,7 +10,6 @@ NO_CACHE = {"Cache-Control": "no-cache"}
 
 
 def install(app: FastAPI, web_dir):
-    # Gắn route catch-all phục vụ bản build frontend SPA nếu web_dir/index.html tồn tại
     root = Path(web_dir).resolve()
     index = root / "index.html"
     if not index.is_file():
@@ -19,7 +18,6 @@ def install(app: FastAPI, web_dir):
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        # Trả file tĩnh an toàn trong web_dir hoặc fallback về index.html cho định tuyến phía client
         if path == "api" or path.startswith("api/"):
             raise HTTPException(404, "Not Found")
         if path:

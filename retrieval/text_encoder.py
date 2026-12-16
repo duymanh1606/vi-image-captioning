@@ -12,14 +12,12 @@ HASH_DIM = 512
 
 
 def normalize(text):
-    # Chuẩn hoá chuỗi về Unicode NFC, chữ thường và dọn khoảng trắng quanh dấu câu
     t = unicodedata.normalize("NFC", str(text)).lower()
     t = re.sub(r"\s+([.,!?;:])", r"\1", t)
     return re.sub(r"\s+", " ", t).strip()
 
 
 def hash_embed(texts, dim=HASH_DIM):
-    # Tạo vector giả lập bằng cách băm từ và 3-gram ký tự vào vector dim chiều chuẩn hoá L2
     out = np.zeros((len(texts), dim), np.float32)
     for i, t in enumerate(texts):
         grams = t.split() + [t[j:j + 3] for j in range(len(t) - 2)]
@@ -30,7 +28,6 @@ def hash_embed(texts, dim=HASH_DIM):
 
 class TextEncoder:
     def __init__(self, name=DEFAULT_TEXT_ENCODER, device=None, batch_size=64):
-        # Nạp SentenceTransformer (hoặc chế độ hash để test offline) và tự đo số chiều vector
         self.name, self.batch_size = name, batch_size
         self.prefix = PREFIX.get(name, "")
         self.model = None
@@ -44,7 +41,6 @@ class TextEncoder:
         self.dim = self.encode(["x"]).shape[1]
 
     def encode(self, texts):
-        # Chuẩn hoá danh sách văn bản và nhúng thành mảng float32 đã chuẩn hoá L2
         texts = [self.prefix + normalize(t) for t in texts]
         if self.model is None:
             return hash_embed(texts)

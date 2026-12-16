@@ -1,0 +1,6 @@
+{"epoch": 1, "BLEU-1": 0.7238, "BLEU-4": 0.4296, "CIDEr": 1.3877, "train_loss": 1.7752}
+{"epoch": 2, "BLEU-1": 0.7298, "BLEU-4": 0.4337, "CIDEr": 1.3869, "train_loss": 1.7649}
+{"epoch": 3, "BLEU-1": 0.733, "BLEU-4": 0.4374, "CIDEr": 1.3858, "train_loss": 1.725}
+{"epoch": 4, "BLEU-1": 0.7461, "BLEU-4": 0.4533, "CIDEr": 1.4531, "train_loss": 1.6878}
+{"epoch": 5, "BLEU-1": 0.7365, "BLEU-4": 0.4443, "CIDEr": 1.422, "train_loss": 1.6593}
+{"epoch": 6, "BLEU-1": 0.7423, "BLEU-4": 0.447, "CIDEr": 1.4301, "train_loss": 1.6445}

@@ -9,7 +9,6 @@ _A = settings.section("api")
 
 
 def _off(v):
-    # Kiểm tra giá trị cấu hình có mang nghĩa tắt (rỗng, none, off, 0, false) hay không
     return v is None or str(v).strip().lower() in ("", "none", "off", "0", "false")
 
 
@@ -30,17 +29,14 @@ class Settings:
 
     @property
     def status_path(self) -> str:
-        # Trả về đường dẫn thư mục chứa file tiến độ index của các collection
         return self.status_dir or os.path.join(self.db, "status")
 
     @classmethod
     def from_env(cls, env=None) -> "Settings":
-        # Tạo Settings bằng cách ưu tiên ghi đè giá trị từ các biến môi trường VIC_*
         env = os.environ if env is None else env
         d = cls()
 
         def get(name, default):
-            # Lấy biến môi trường VIC_<name> nếu không rỗng, ngược lại giữ giá trị mặc định
             return env.get(f"VIC_{name}") or default
 
         return cls(

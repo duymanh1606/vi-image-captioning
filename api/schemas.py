@@ -143,7 +143,6 @@ class CompareRequest(_Model):
     @field_validator("models")
     @classmethod
     def _unique(cls, v):
-        # Đảm bảo danh sách model gửi lên để so sánh không có mã bị trùng
         if len(set(v)) != len(v):
             raise ValueError("mã model bị trùng")
         return v

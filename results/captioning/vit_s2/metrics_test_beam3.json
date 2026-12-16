@@ -1,0 +1,12 @@
+{
+  "model_version": "vit-trf-v1",
+  "arch": "vit_trf",
+  "encoder": "openai/clip-vit-base-patch16",
+  "ckpt": "/kaggle/working/runs/vit_s2/best.pt",
+  "split": "test",
+  "beam": 3,
+  "rep_penalty": 1.2,
+  "BLEU-1": 0.7441,
+  "BLEU-4": 0.4516,
+  "CIDEr": 1.4844
+}

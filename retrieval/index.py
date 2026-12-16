@@ -1,3 +1,4 @@
+"""Nhúng captions/<model>.jsonl bằng text encoder vào collection của model trong vector DB (chạy tiếp được)."""
 import argparse
 import json
 import os
@@ -20,7 +21,6 @@ from retrieval.text_encoder import DEFAULT_TEXT_ENCODER
 class Status:
 
     def __init__(self, status_dir, collection, **info):
-        # Khởi tạo file theo dõi tiến độ index cho collection trong status_dir
         self.path = Path(status_dir) / f"{collection}.json"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.t0 = time.time()
@@ -28,11 +28,9 @@ class Status:
 
     @staticmethod
     def now():
-        # Trả về mốc thời gian UTC hiện tại theo chuẩn ISO-8601
         return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
     def write(self, **kw):
-        # Cập nhật tốc độ/ETA và ghi file trạng thái theo kiểu atomic bằng os.replace
         self.data.update(kw, updated_at=self.now())
         done_now = self.data["done"] - self.data["skipped"]
         rate = done_now / max(time.time() - self.t0, 1e-6)
@@ -48,7 +46,6 @@ class Status:
 
 def index_model(store, enc, model, captions_dir=CAPTIONS_DIR, data_dir=DATA_DIR, batch=256, recreate=False,
                 status_dir=None):
-    # Nhúng phần caption chưa có hoặc bị thay đổi của model vào Qdrant và cập nhật tiến độ
     path = corpus_path(model, captions_dir)
     rows = read_corpus(path)
     if not rows:
@@ -86,7 +83,6 @@ def index_model(store, enc, model, captions_dir=CAPTIONS_DIR, data_dir=DATA_DIR,
 
 
 def main():
-    # Phân tích tham số CLI để nạp text encoder và đánh chỉ mục cho một hoặc nhiều model
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", nargs="+", required=True, help="mã model, đọc captions/<model>.jsonl")

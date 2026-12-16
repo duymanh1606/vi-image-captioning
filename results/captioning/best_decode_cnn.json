@@ -1,0 +1,6 @@
+{
+  "model": "cnn",
+  "run": "cnn_trf",
+  "beam": 3,
+  "rep_penalty": 1.5
+}

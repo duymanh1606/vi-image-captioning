@@ -5,4 +5,4 @@
 | cnn_lstm | 48.3 | 0.0 | beam 5, rp 1.5 | 2.2 | 46.9 | 53.7 | 21.05 | 0.21 | 296.2 | 64.3 | 26.6 | 6.9 | 37.3 | 8174 | 18.0 | 1.0418 |
 | qwen | 2230.1 | 16.82 | greedy, 4-bit | 28.0 | 1745.9 | 2234.4 | 0.56 | 2.06 | 329.9 | 67.7 | 25.6 | 0.9 | 29.9 | 8174 | 49.9 | 1.6311 |
 
-GPU: Tesla T4 | batch 1 | cnn_lstm đo lại hôm nay trên 200 ảnh test đầu (sau 3 ảnh khởi động), các mô hình khác giữ số đo sinh caption 4/12 (cùng GPU T4) | nhúng: 2000 caption bằng BAAI/bge-m3 | độ trễ truy vấn từ retrieval_test, R@10 từ retrieval_test_pred (lần chạy này) | CIDEr: script repo (theo âm tiết), file chấm test chính thức
+GPU: Tesla T4 | batch 1 | cnn_lstm đo lại ngày 16/12/2026 trên 200 ảnh test đầu (sau 3 ảnh khởi động), các mô hình khác giữ số đo sinh caption 4/12 (cùng GPU T4) | nhúng: 2000 caption bằng BAAI/bge-m3 | độ trễ truy vấn từ retrieval_test, R@10 từ retrieval_test_pred (lần chạy này) | CIDEr: script repo (theo âm tiết), file chấm test chính thức

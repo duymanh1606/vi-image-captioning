@@ -9,18 +9,15 @@ PAYLOAD_FIELDS = ("image_id", "file_name", "split", "source", "caption")
 
 
 def collection_name(model, text_encoder):
-    # Tạo tên collection Qdrant theo chuẩn <model>__<encoder> (đổi '/' thành '--')
     return f"{check_model_code(model)}{SEP}{text_encoder.replace('/', '--')}"
 
 
 def parse_collection(name):
-    # Tách tên collection Qdrant thành cặp (mã model, tên text encoder)
     model, enc = name.split(SEP, 1)
     return model, enc.replace("--", "/")
 
 
 def split_filter(split):
-    # Tạo bộ lọc Qdrant theo trường payload split (hoặc None nếu không lọc)
     if not split:
         return None
     from qdrant_client import models
@@ -29,7 +26,6 @@ def split_filter(split):
 
 class VectorStore:
     def __init__(self, path=DB, url=None):
-        # Kết nối Qdrant server qua URL nếu có, ngược lại mở Qdrant local tại path
         from qdrant_client import QdrantClient
         self.url = url
         self.client = QdrantClient(url=url) if url else QdrantClient(path=str(path))
@@ -37,25 +33,20 @@ class VectorStore:
         self._mem = {}
 
     def close(self):
-        # Đóng kết nối Qdrant client và giải phóng lock DB local
         self.client.close()
 
     def dim(self, name):
-        # Lấy số chiều vector cấu hình trên collection
         return self.client.get_collection(name).config.params.vectors.size
 
     def is_multi(self, name):
-        # Kiểm tra và cache xem collection có dùng cấu hình multi-vector hay không
         if name not in self._multi:
             self._multi[name] = self.client.get_collection(name).config.params.vectors.multivector_config is not None
         return self._multi[name]
 
     def count(self, name):
-        # Đếm chính xác số điểm (ảnh) hiện có trong collection
         return self.client.count(name, exact=True).count
 
     def collections(self):
-        # Liệt kê thông tin chi tiết mọi collection đúng schema trong Qdrant
         out = []
         for c in sorted(self.client.get_collections().collections, key=lambda c: c.name):
             if SEP in c.name:
@@ -65,7 +56,6 @@ class VectorStore:
         return out
 
     def ensure(self, model, text_encoder, dim, recreate=False, multi=False):
-        # Tạo mới hoặc kiểm tra khớp số chiều và chế độ multi-vector của collection
         from qdrant_client import models
         name = collection_name(model, text_encoder)
         self._multi.pop(name, None)
@@ -88,7 +78,6 @@ class VectorStore:
         return name
 
     def upsert(self, name, rows, vectors):
-        # Ghi hoặc cập nhật lô vector và payload của các ảnh vào collection và xoá cache RAM
         from qdrant_client import models
         self._mem.pop(name, None)
         multi = self.is_multi(name)
@@ -101,7 +90,6 @@ class VectorStore:
             payloads=payloads))
 
     def scroll(self, name, fields=("caption",), with_vectors=False, split=None):
-        # Cuộn lấy toàn bộ điểm trong collection (hỗ trợ lọc theo split và lấy kèm vector)
         out, offset = [], None
         while True:
             pts, offset = self.client.scroll(name, scroll_filter=split_filter(split), limit=2048, offset=offset,
@@ -111,7 +99,6 @@ class VectorStore:
                 return out
 
     def _memory(self, name):
-        # Nạp toàn bộ vector và payload của collection local vào ma trận numpy trên RAM để tìm nhanh
         if name not in self._mem:
             recs = self.scroll(name, fields=PAYLOAD_FIELDS + ("captions",), with_vectors=True)
             vecs = [r.vector if self.is_multi(name) else [r.vector] for r in recs]
@@ -123,7 +110,6 @@ class VectorStore:
         return self._mem[name]
 
     def search(self, name, vector, k=10, split=None):
-        # Tìm top-k ảnh gần nhất bằng nhân ma trận (chế độ local) hoặc query_points (Qdrant server)
         if not self.url:
             m = self._memory(name)
             if not m["ids"]:

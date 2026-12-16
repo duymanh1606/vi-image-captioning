@@ -1,3 +1,4 @@
+"""Tìm ảnh bằng câu tiếng Việt trên collection của một model (dùng cho API và dòng lệnh)."""
 import argparse
 import json
 import time
@@ -19,7 +20,6 @@ RERANK_TOP = int(settings.section("retrieval").get("rerank_top", 50))
 
 
 def rerank_hits(rr, query, hits):
-    # Chấm điểm lại top ứng viên bằng cross-encoder và sắp xếp lại theo điểm rerank
     caps = [p.get("captions") or [p.get("caption") or ""] for _, _, p in hits]
     uniq = list(dict.fromkeys(c for cs in caps for c in cs))
     sc = dict(zip(uniq, rr.score(query, uniq).tolist())) if uniq else {}
@@ -33,7 +33,6 @@ def rerank_hits(rr, query, hits):
 class Retriever:
     def __init__(self, db=DB, url=None, preferred_encoder=DEFAULT_TEXT_ENCODER, status_dir=None,
                  total_images=None, reranker=None, rerank_top=RERANK_TOP):
-        # Khởi tạo kết nối VectorStore cùng cấu hình encoder, reranker và thư mục trạng thái
         self.store = VectorStore(db, url)
         self.preferred_encoder = preferred_encoder
         self.reranker, self.rerank_top = reranker, int(rerank_top)
@@ -42,11 +41,9 @@ class Retriever:
         self._ports = None
 
     def close(self):
-        # Đóng kết nối VectorStore
         self.store.close()
 
     def ports(self, refresh=False):
-        # Tổng hợp và cache trạng thái (open/partial/indexing/closed) của mọi cổng trong PORTS
         if self._ports is None or refresh:
             best = {}
             for c in self.store.collections():
@@ -69,18 +66,15 @@ class Retriever:
         return self._ports
 
     def models(self, refresh=False):
-        # Lọc ra danh sách các cổng đang có thể tìm kiếm được (partial hoặc open)
         return {m: {k: p[k] for k in ("collection", "text_encoder", "dim", "count", "state")}
                 for m, p in self.ports(refresh).items() if p["searchable"]}
 
     def reranker_for(self, rerank=None):
-        # Quyết định tên reranker sẽ dùng cho truy vấn dựa trên cấu hình server và cờ request
         if rerank is None:
             return self.reranker
         return (self.reranker or DEFAULT_RERANKER) if rerank else None
 
     def search(self, query, model, k=10, split=None, rerank=None):
-        # Nhúng câu truy vấn, tìm kiếm trong collection của model, tuỳ chọn rerank và đo độ trễ
         query = (query or "").strip()
         if not query:
             raise ValueError("câu truy vấn rỗng")
@@ -121,7 +115,6 @@ class Retriever:
 
 
 def main():
-    # Chạy CLI để liệt kê trạng thái các cổng hoặc tìm thử một câu truy vấn
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("query", nargs="?")

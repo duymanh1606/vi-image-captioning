@@ -17,7 +17,6 @@ SKIP_QUANT = ["visual", "lm_head"]
 
 
 def load_split(data_dir, split):
-    # Đọc file COCO của split, trả về danh sách (image_id, đường dẫn ảnh, các caption tham chiếu)
     d = json.load(open(Path(data_dir) / f"captions_{split}.json", encoding="utf-8"))
     caps = defaultdict(list)
     for a in d["annotations"]:
@@ -27,14 +26,12 @@ def load_split(data_dir, split):
 
 
 def clean(text):
-    # Xoá khối <think>...</think> nếu có và giữ lại câu đầu tiên của caption
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0]
     return first.strip() or text
 
 
 def bnb_config():
-    # Tạo cấu hình lượng tử hoá 4-bit NF4 với bitsandbytes, bỏ qua lớp visual và lm_head
     from transformers import BitsAndBytesConfig
     return BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
                               bnb_4bit_compute_dtype=torch.float16, llm_int8_skip_modules=SKIP_QUANT)
@@ -42,7 +39,6 @@ def bnb_config():
 
 class QwenCaptioner:
     def __init__(self, model, lora=None, load_in_4bit=False, prompt=None, img_size=None, device="cuda"):
-        # Nạp cấu hình từ qwen_config.json, nạp mô hình Qwen (tuỳ chọn 4-bit) và gắn adapter LoRA nếu có
         from transformers import AutoModelForImageTextToText, AutoProcessor
         cfg = dict(DEFAULTS)
         for d in [model, lora]:
@@ -61,14 +57,12 @@ class QwenCaptioner:
         self.device = device
 
     def load_image(self, path):
-        # Mở ảnh RGB và thu nhỏ sao cho cạnh dài nhất không vượt quá self.img_size
         img = Image.open(path).convert("RGB")
         img.thumbnail((self.img_size, self.img_size))
         return img
 
     @torch.no_grad()
     def raw(self, path, max_new_tokens=40):
-        # Sinh chuỗi mô tả thô từ mô hình Qwen bằng greedy decoding (tắt thinking)
         msgs = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": self.prompt}]}]
         text = self.processor.apply_chat_template(msgs, add_generation_prompt=True, tokenize=False,
                                                   enable_thinking=False)
@@ -77,12 +71,10 @@ class QwenCaptioner:
         return self.processor.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True)
 
     def caption(self, path):
-        # Sinh caption cho một ảnh và làm sạch bằng hàm clean()
         return clean(self.raw(path))
 
 
 def evaluate_split(cap, data_dir, split, out_dir, version, limit=0, model_name=""):
-    # Sinh caption cho toàn bộ split, chấm BLEU/CIDEr, đo tốc độ/VRAM và lưu kết quả JSON
     from evaluation.metrics import metric_text, score
     items = load_split(data_dir, split)[:limit or None]
     preds, n_think, t0 = [], 0, time.time()
@@ -107,7 +99,6 @@ def evaluate_split(cap, data_dir, split, out_dir, version, limit=0, model_name="
 
 
 def main():
-    # Phân tích tham số CLI để chấm điểm theo split hoặc sinh caption cho các ảnh chỉ định
     ap = argparse.ArgumentParser()
     ap.add_argument("images", nargs="*", help="file ảnh hoặc thư mục ảnh (bỏ trống nếu dùng --split)")
     ap.add_argument("--model", required=True, help="thư mục xuất từ notebook 04, hoặc id HF (vd Qwen/Qwen3.5-2B)")

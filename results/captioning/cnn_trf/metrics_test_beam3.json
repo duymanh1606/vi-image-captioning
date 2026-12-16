@@ -1,0 +1,12 @@
+{
+  "model_version": "cnn-trf-v1",
+  "arch": "vit_trf",
+  "encoder": "resnet101",
+  "ckpt": "/kaggle/working/runs/cnn_trf/best.pt",
+  "split": "test",
+  "beam": 3,
+  "rep_penalty": 1.5,
+  "BLEU-1": 0.6736,
+  "BLEU-4": 0.3494,
+  "CIDEr": 1.0956
+}

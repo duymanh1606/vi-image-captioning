@@ -1,3 +1,4 @@
+"""Corpus caption captions/<model>.jsonl: nhập file dự đoán, dựng corpus người viết (human), thống kê."""
 import argparse
 import json
 import re
@@ -14,14 +15,12 @@ HUMAN = "human"
 
 
 def check_model_code(model):
-    # Kiểm tra mã model chỉ gồm ký tự hợp lệ và không chứa dấu phân cách '__'
     if not re.fullmatch(r"[a-z0-9][a-z0-9_\-]*", model) or "__" in model:
         raise ValueError(f"mã model không hợp lệ: {model!r} (chỉ a-z 0-9 _ -, không có '__')")
     return check_port(model)
 
 
 def load_images(data_dir=DATA_DIR, splits=SPLITS):
-    # Đọc metadata các ảnh từ các file COCO captions_<split>.json thành dict theo image_id
     out = {}
     for s in splits:
         d = json.load(open(Path(data_dir) / f"captions_{s}.json", encoding="utf-8"))
@@ -32,7 +31,6 @@ def load_images(data_dir=DATA_DIR, splits=SPLITS):
 
 
 def load_refs(data_dir, split):
-    # Đọc danh sách các caption người viết tham chiếu của từng ảnh trong một split
     d = json.load(open(Path(data_dir) / f"captions_{split}.json", encoding="utf-8"))
     refs = defaultdict(list)
     for a in d["annotations"]:
@@ -41,12 +39,10 @@ def load_refs(data_dir, split):
 
 
 def corpus_path(model, captions_dir=CAPTIONS_DIR):
-    # Trả về đường dẫn file corpus captions/<model>.jsonl sau khi kiểm tra mã model
     return Path(captions_dir) / f"{check_model_code(model)}.jsonl"
 
 
 def read_corpus(path):
-    # Đọc toàn bộ dòng JSONL của corpus và khử trùng theo image_id (giữ bản mới nhất)
     path = Path(path)
     if not path.exists():
         return []
@@ -60,13 +56,11 @@ def read_corpus(path):
 
 
 def row_captions(r):
-    # Lấy danh sách n-best captions của một dòng corpus hoặc rơi về [caption] đơn
     caps = [c for c in (r.get("captions") or []) if c]
     return caps if caps else [r["caption"]]
 
 
 def write_corpus(path, rows):
-    # Ghi danh sách bản ghi corpus ra file JSONL, sắp xếp tăng dần theo image_id
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -75,7 +69,6 @@ def write_corpus(path, rows):
 
 
 def parse_predictions(path, images):
-    # Đọc file dự đoán nhiều định dạng (JSONL, list JSON, dict) và ánh xạ về image_id
     by_name = {v["file_name"]: k for k, v in images.items()}
     text = Path(path).read_text(encoding="utf-8").strip()
     if Path(path).suffix == ".jsonl":
@@ -100,12 +93,10 @@ def parse_predictions(path, images):
 
 
 def to_rows(caps, images):
-    # Chuyển dict {image_id: caption} thành danh sách bản ghi chuẩn cho file corpus
     return [{"image_id": i, "file_name": images[i]["file_name"], "caption": c} for i, c in caps.items()]
 
 
 def cmd_import(a):
-    # Nhập các file dự đoán vào captions/<model>.jsonl (gộp hoặc ghi đè corpus cũ)
     images = load_images(a.data_dir)
     out = corpus_path(a.model, a.captions_dir)
     old = {} if a.replace else {r["image_id"]: r for r in read_corpus(out)}
@@ -124,7 +115,6 @@ def cmd_import(a):
 
 
 def cmd_human(a):
-    # Tạo corpus tham chiếu human.jsonl từ caption người viết đầu tiên của mỗi ảnh
     images = load_images(a.data_dir)
     caps = {}
     for s in a.splits:
@@ -135,7 +125,6 @@ def cmd_human(a):
 
 
 def cmd_stats(a):
-    # Thống kê số ảnh đã có caption theo từng split cho mọi model trong captions_dir
     images = load_images(a.data_dir)
     total = Counter(v["split"] for v in images.values())
     print("tổng ảnh:", dict(total))
@@ -146,7 +135,6 @@ def cmd_stats(a):
 
 
 def main():
-    # Phân tích lệnh con CLI (import, human, stats) để quản lý các file caption corpus
     utf8_stdio()
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--data_dir", default=DATA_DIR)

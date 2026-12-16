@@ -10,6 +10,30 @@ Sinh mô tả ảnh tiếng Việt trên UIT-ViIC + KTVIC, và tìm ảnh bằng
 | CNN + Transformer | `--arch vit_trf --encoder resnet101` | ResNet-101 | Transformer decoder 4 lớp | đối chứng decoder |
 | Qwen3.5-2B + LoRA | notebook 04 (Unsloth) | vision encoder Qwen3.5 (đóng băng) | Qwen3.5 LM + LoRA r=16 | đối chứng VLM |
 
+## Kết quả
+
+Sinh caption trên tập test (789 ảnh, 3.945 caption tham chiếu), cấu hình giải mã chọn trên val:
+
+| Mô hình | Giải mã | BLEU-1 | BLEU-4 | CIDEr |
+| :-- | :-- | --: | --: | --: |
+| Qwen3.5-2B + LoRA | greedy, 4-bit | 0,790 | 0,472 | **1,631** |
+| ViT + Transformer | beam 3, rep_penalty 1.2 | 0,744 | 0,452 | 1,484 |
+| CNN + Transformer | beam 3, rep_penalty 1.5 | 0,674 | 0,349 | 1,096 |
+| CNN + LSTM | beam 5, rep_penalty 1.5 | 0,687 | 0,357 | 1,042 |
+
+Tìm ảnh bằng câu trên tập test (789 ảnh, 3.156 truy vấn là caption người viết, text encoder `BAAI/bge-m3`):
+
+| Corpus | Caption / ảnh | R@1 | R@10 | MRR |
+| :-- | --: | --: | --: | --: |
+| human (cận trên) | 1 | 29,6 | **56,8** | 38,8 |
+| qwen | 1 | 20,6 | 49,9 | 30,7 |
+| vit_trf | 5 | 14,3 | 47,0 | 25,0 |
+| cnn_trf | 5 | 8,2 | 32,2 | 16,1 |
+| cnn_lstm | 5 | 4,1 | 21,6 | 10,4 |
+
+Hàng CNN + LSTM là bản train bằng `training.train` (14/12/2026). Số đầy đủ (log từng epoch, grid giải mã trên val, file
+metrics test, độ trễ): [`results/captioning/`](results/captioning/) và [`results/retrieval/`](results/retrieval/).
+
 ## Cấu trúc
 
 ```
@@ -26,7 +50,8 @@ tests/        pytest (DB giả, encoder hash, không cần mạng / GPU)
 ```
 
 Dữ liệu ngoài git nằm trong **`storage/`** (`datasets/`, `models/`, `vector_db/`, `cache/`; mỗi thư mục có README).
-Đổi chỗ: `VIC_STORAGE=/đường/dẫn`. Trên git chỉ có `captions/<model>.jsonl` và `results/retrieval/`.
+Đổi chỗ: `VIC_STORAGE=/đường/dẫn`. Trên git chỉ có `captions/<model>.jsonl`, `results/captioning/` và
+`results/retrieval/`.
 
 **Cấu hình:** tham số dòng lệnh > biến môi trường `VIC_*` > `config/*.yaml`. Sửa YAML rồi khởi động lại API là có hiệu
 lực (Docker: `docker compose restart app`).
@@ -48,6 +73,7 @@ python -m model.tokenizer          # -> vocab.json dùng chung
 Trên Colab: `notebooks/03_train_colab.ipynb`. Trên máy có GPU:
 
 ```bash
+pip install -r requirements-train.txt
 python -m training.train --config config/train/vit_s1.yaml
 python -m training.train --config config/train/vit_s2.yaml     # mở 4 khối cuối ViT, khởi tạo từ vit_s1
 python -m training.train --config config/train/cnn_trf.yaml    # tương tự: cnn_lstm.yaml
@@ -84,10 +110,24 @@ python -m inference.caption --ckpt storage/models/checkpoints/cnn_lstm/best.pt t
 Mỗi mô hình sinh caption cho mọi ảnh; caption được nhúng bằng `BAAI/bge-m3` vào collection riêng trong Qdrant. Câu
 truy vấn nhúng bằng cùng encoder rồi tìm láng giềng gần nhất. Mỗi mô hình là một "cổng" trong `config/models.yaml`.
 
+Corpus trong `captions/` được dựng bằng các lệnh dưới đây, chạy trên Kaggle (GPU T4). Beam và rep_penalty lấy từ
+`results/captioning/best_decode_*.json` (cấu hình chọn trên val, giống lúc chấm test). Caption top-1 không trùng hẳn
+file chấm test (khoảng 82–85% ảnh test trùng), vì `CaptionModel` dùng chế độ `short` và hậu xử lý `inference/postprocess.py`:
+
 ```bash
-python -m retrieval.captions human                                                 # corpus: câu người viết (cận trên)
-python -m retrieval.caption_corpus --model vit_trf --ckpt storage/models/checkpoints/vit_s2/best.pt --n_captions 5   # [GPU]
-python -m retrieval.index --model human vit_trf                                    # nhúng vào DB, chạy tiếp được khi bị ngắt
+CK=storage/models/checkpoints
+python -m retrieval.captions human                 # 1 câu / ảnh: câu người viết đầu tiên (cận trên)
+python -m retrieval.caption_corpus --model vit_trf  --ckpt $CK/vit_s2/best.pt   --beam 3 --rep_penalty 1.2 --n_captions 5
+python -m retrieval.caption_corpus --model cnn_trf  --ckpt $CK/cnn_trf/best.pt  --beam 3 --rep_penalty 1.5 --n_captions 5
+python -m retrieval.caption_corpus --model cnn_lstm --ckpt $CK/cnn_lstm/best.pt --beam 5 --rep_penalty 1.5 --n_captions 5
+python -m retrieval.caption_corpus --model qwen --qwen Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora \
+    --load_in_4bit                                 # greedy, 1 câu / ảnh (Qwen không có n-best)
+python -m retrieval.index --model human vit_trf cnn_trf cnn_lstm qwen --recreate   # nhúng vào DB
+```
+
+`cnn_lstm` được dựng lại sau bằng `notebooks/05c_update_cnn_lstm.ipynb` (cùng lệnh, checkpoint mới). Các lệnh khác:
+
+```bash
 python -m retrieval.registry                                                       # trạng thái các cổng
 python -m retrieval.search "hai con chó chạy trên bãi biển" --model vit_trf --k 5
 python -m retrieval.evaluate --models human vit_trf                                # Recall@K, MRR, độ trễ trên test

@@ -16,13 +16,11 @@ log = logging.getLogger("api")
 
 
 def _check_key(port):
-    # Tạo khoá định danh bộ ba (collection, text_encoder, dim) để cache kết quả kiểm tra
     return port["collection"], port["text_encoder"], port["dim"]
 
 
 class SearchService:
     def __init__(self, settings, retriever=None):
-        # Nạp metadata ảnh, caption tham chiếu và khởi tạo Retriever cùng khoá đồng bộ luồng
         self.settings = settings
         self.images = load_images(settings.data_dir)
         self.refs = {}
@@ -40,7 +38,6 @@ class SearchService:
         self._stop = threading.Event()
 
     def warmup(self):
-        # Đọc trạng thái cổng, nạp sẵn encoder/reranker và bật cờ ready cho dịch vụ
         t = time.perf_counter()
         ports = self.ports(refresh=True)
         if self.retriever.reranker:
@@ -58,9 +55,7 @@ class SearchService:
         self.ready.set()
 
     def start_warmup(self):
-        # Khởi chạy quá trình warmup trên luồng nền để server lên nhanh và tự thử lại khi cần
         def run():
-            # Thử lại warmup với exponential backoff cho tới khi thành công hoặc dừng server
             delay = 1.0
             while not self._stop.is_set():
                 try:
@@ -76,14 +71,12 @@ class SearchService:
         threading.Thread(target=run, name="warmup", daemon=True).start()
 
     def close(self):
-        # Dừng luồng warmup và đóng kết nối vector DB
         self._stop.set()
         with self._db_lock:
             self.retriever.close()
 
     @contextlib.contextmanager
     def _db(self):
-        # Bảo vệ truy cập Qdrant local bằng lock và chuyển lỗi kết nối thành 503 SEARCH_UNAVAILABLE
         try:
             with self._db_lock:
                 yield
@@ -91,7 +84,6 @@ class SearchService:
             raise unavailable(f"Không kết nối được vector DB: {e}") from e
 
     def _raw_ports(self, refresh=False):
-        # Đọc và cache danh sách cổng từ Retriever theo chu kỳ ports_ttl_s rồi kiểm tra cấu hình
         with self._state_lock:
             now = time.monotonic()
             if refresh or self._ports is None or now - self._ports_at > self.settings.ports_ttl_s:
@@ -104,7 +96,6 @@ class SearchService:
             return self._ports
 
     def _check(self, p):
-        # Kiểm tra encoder có nạp được và số chiều có khớp với collection Qdrant hay không
         key = _check_key(p)
         if key in self._checked:
             return
@@ -119,13 +110,11 @@ class SearchService:
         self._checked[key] = reason
 
     def _mark_bad(self, p, reason):
-        # Đánh dấu một cổng bị lỗi cấu hình để các request sau không tiếp tục gọi
         with self._state_lock:
             self._checked[_check_key(p)] = reason
         log.error("cổng lỗi cấu hình: %s", reason)
 
     def ports(self, refresh=False):
-        # Lọc bỏ hidden_models và chuyển cổng bị lệch cấu hình sang trạng thái misconfigured
         raw = self._raw_ports(refresh)
         out = {}
         for code, p in raw.items():
@@ -138,7 +127,6 @@ class SearchService:
         return out
 
     def default_model(self, ports):
-        # Chọn model mặc định từ settings hoặc fallback sang cổng tìm được đầu tiên (trừ human)
         want = self.settings.default_model
         if ports.get(want, {}).get("searchable"):
             return want
@@ -146,7 +134,6 @@ class SearchService:
         return next((c for c in ok if c != HUMAN), ok[0] if ok else None)
 
     def models(self):
-        # Trả danh sách ModelInfo (kèm độ phủ và tiến độ indexing) cùng mã default_model
         ports = self.ports()
         out = []
         for code, p in ports.items():
@@ -162,11 +149,9 @@ class SearchService:
         return out, self.default_model(ports)
 
     def searchable(self):
-        # Trả danh sách mã các model hiện đang tìm kiếm được
         return [c for c, p in self.ports().items() if p["searchable"]]
 
     def search(self, query, model, k, split=None, rerank=None):
-        # Thực hiện tìm kiếm trên một model, chuẩn hoá các lỗi nghiệp vụ về ApiError tương ứng
         ports = self.ports()
         if model not in ports:
             raise unknown_model(model, list(ports))
@@ -188,7 +173,6 @@ class SearchService:
         return res, p
 
     def compare(self, query, models, k, split=None, rerank=None):
-        # Tìm kiếm cùng truy vấn trên nhiều model và cô lập lỗi 409 vào từng cột riêng lẻ
         ports = self.ports()
         unknown = [m for m in models if m not in ports]
         if unknown:
@@ -207,14 +191,12 @@ class SearchService:
         return out
 
     def image(self, image_id):
-        # Tra cứu thông tin metadata của ảnh theo image_id hoặc báo 404 IMAGE_NOT_FOUND
         im = self.images.get(image_id)
         if im is None:
             raise image_not_found(image_id)
         return im
 
     def image_path(self, image_id) -> Path:
-        # Trả về đường dẫn file ảnh thật trên đĩa và kiểm tra sự tồn tại của file
         path = self.image_dir / self.image(image_id)["file_name"]
         if not path.is_file():
             log.warning("ảnh %s có trong dữ liệu nhưng thiếu file %s", image_id, path)
@@ -222,14 +204,12 @@ class SearchService:
         return path
 
     def meta(self, image_id):
-        # Trả split, nguồn dữ liệu và danh sách caption người viết của một ảnh
         im = self.image(image_id)
         return {"image_id": image_id, "split": im["split"], "source": im["source"],
                 "references": self.refs.get(image_id, [])}
 
 
 def get_service(request) -> SearchService:
-    # Lấy SearchService từ app.state hoặc báo 503 nếu server chưa khởi động xong
     svc = getattr(request.app.state, "service", None)
     if svc is None:
         raise unavailable("Hệ thống chưa khởi động xong.")

@@ -8,7 +8,6 @@ from retrieval.evaluate import rank_stats
 
 
 def test_rank_stats_tie_counts_expected_rank():
-    # Đáp án (cột 1) đồng điểm với cột 2, sau 1 ảnh điểm cao hơn -> hạng 2 hoặc 3 với xác suất bằng nhau
     m = rank_stats(np.array([[0.9, 0.5, 0.5]]), np.array([1]), ks=(1, 2, 3))
     assert m["R@1"] == 0 and m["R@2"] == 0.5 and m["R@3"] == 1
     assert m["MedR"] == 2.5

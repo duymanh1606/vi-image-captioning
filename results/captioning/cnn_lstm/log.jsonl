@@ -1,0 +1,15 @@
+{"epoch": 1, "BLEU-1": 0.5686, "BLEU-4": 0.2343, "CIDEr": 0.4676, "train_loss": 6.0583}
+{"epoch": 2, "BLEU-1": 0.656, "BLEU-4": 0.3491, "CIDEr": 0.8105, "train_loss": 4.1264}
+{"epoch": 3, "BLEU-1": 0.6581, "BLEU-4": 0.3516, "CIDEr": 0.8574, "train_loss": 3.6259}
+{"epoch": 4, "BLEU-1": 0.6857, "BLEU-4": 0.3818, "CIDEr": 1.0055, "train_loss": 3.421}
+{"epoch": 5, "BLEU-1": 0.6817, "BLEU-4": 0.3632, "CIDEr": 0.9408, "train_loss": 3.3033}
+{"epoch": 6, "BLEU-1": 0.6846, "BLEU-4": 0.3638, "CIDEr": 0.9845, "train_loss": 3.2234}
+{"epoch": 7, "BLEU-1": 0.6814, "BLEU-4": 0.3627, "CIDEr": 0.9983, "train_loss": 3.1688}
+{"epoch": 8, "BLEU-1": 0.689, "BLEU-4": 0.3715, "CIDEr": 1.0298, "train_loss": 3.1275}
+{"epoch": 9, "BLEU-1": 0.6893, "BLEU-4": 0.3831, "CIDEr": 1.0824, "train_loss": 3.0925}
+{"epoch": 10, "BLEU-1": 0.6962, "BLEU-4": 0.3847, "CIDEr": 1.0959, "train_loss": 3.0699}
+{"epoch": 11, "BLEU-1": 0.6984, "BLEU-4": 0.3844, "CIDEr": 1.1059, "train_loss": 3.0507}
+{"epoch": 12, "BLEU-1": 0.6949, "BLEU-4": 0.3819, "CIDEr": 1.1074, "train_loss": 3.0388}
+{"epoch": 13, "BLEU-1": 0.6934, "BLEU-4": 0.3781, "CIDEr": 1.0936, "train_loss": 3.0286}
+{"epoch": 14, "BLEU-1": 0.6922, "BLEU-4": 0.3771, "CIDEr": 1.0898, "train_loss": 3.0247}
+{"epoch": 15, "BLEU-1": 0.6922, "BLEU-4": 0.377, "CIDEr": 1.09, "train_loss": 3.0232}

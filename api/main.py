@@ -18,7 +18,6 @@ Mọi lỗi có dạng `{"error": {"code", "message", "details"}, "request_id"}`
 
 
 def setup_logging():
-    # Cấu hình logger 'api' xuất log INFO có timestamp ra stderr nếu chưa có handler
     if not log.handlers:
         h = logging.StreamHandler()
         h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [api] %(message)s"))
@@ -28,12 +27,10 @@ def setup_logging():
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    # Khởi tạo FastAPI app cùng lifespan, middleware, error handler, router và frontend SPA
     settings = settings or Settings.from_env()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        # Khởi tạo SearchService, chạy warm-up nền khi bật app và đóng kết nối khi tắt
         setup_logging()
         try:
             svc = SearchService(settings)

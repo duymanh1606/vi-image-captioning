@@ -5,7 +5,6 @@ from retrieval import settings
 
 
 def test_ui_config_endpoint(client):
-    # Kiểm tra /api/config trả đúng thông số UI và giới hạn từ app.yaml
     body = client.get("/api/config").json()
     ui, lim = settings.section("ui"), settings.section("limits")
     assert body["search_k"] == ui["search_k"] and body["compare_k"] == ui["compare_k"]
@@ -14,13 +13,11 @@ def test_ui_config_endpoint(client):
 
 
 def test_search_k_default_comes_from_config(client):
-    # Kiểm tra POST /api/search khi bỏ trống k sẽ dùng mặc định ui.search_k
     r = client.post("/api/search", json={"query": "chó", "model": "human"})
     assert r.status_code == 200 and r.json()["k"] == settings.section("ui")["search_k"]
 
 
 def test_env_overrides_yaml():
-    # Kiểm tra quy tắc biến môi trường VIC_* ghi đè YAML và giữ mặc định khi chuỗi rỗng
     api = settings.section("api")
     assert Settings.from_env({}).default_model == api["default_model"]
     assert Settings.from_env({"VIC_DEFAULT_MODEL": "qwen"}).default_model == "qwen"
@@ -33,7 +30,6 @@ def test_env_overrides_yaml():
 
 @pytest.fixture
 def config_dir(tmp_path, monkeypatch):
-    # Tạo thư mục config tạm qua VIC_CONFIG_DIR và xoá cache cấu hình trước/sau test
     monkeypatch.setenv("VIC_CONFIG_DIR", str(tmp_path))
     settings.load.cache_clear()
     yield tmp_path
@@ -41,7 +37,6 @@ def config_dir(tmp_path, monkeypatch):
 
 
 def test_ports_from_yaml(config_dir):
-    # Kiểm tra đọc danh sách cổng và điền mặc định label, pipeline từ models.yaml
     (config_dir / "models.yaml").write_text("ports:\n  - {code: a, label: A}\n  - {code: b, pipeline: false}\n",
                                             encoding="utf-8")
     assert settings.ports() == [{"code": "a", "label": "A", "pipeline": True},
@@ -49,20 +44,17 @@ def test_ports_from_yaml(config_dir):
 
 
 def test_duplicate_port_rejected(config_dir):
-    # Kiểm tra từ chối cấu hình khi có hai cổng trùng mã model trong models.yaml
     (config_dir / "models.yaml").write_text("ports:\n  - {code: a}\n  - {code: a}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="trùng"):
         settings.ports()
 
 
 def test_missing_config_dir(config_dir):
-    # Kiểm tra báo lỗi FileNotFoundError kèm gợi ý VIC_CONFIG_DIR khi thiếu file YAML
     with pytest.raises(FileNotFoundError, match="VIC_CONFIG_DIR"):
         settings.load("app")
 
 
 def test_train_config(tmp_path):
-    # Kiểm tra đọc file cấu hình train YAML, ghi đè bằng CLI và từ chối tham số sai
     pytest.importorskip("torch")
     from training.train import get_args
     a = get_args(["--config", "config/train/vit_s2.yaml"])

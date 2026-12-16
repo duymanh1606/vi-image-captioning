@@ -1,3 +1,4 @@
+"""Cổng mô hình: hợp đồng giữa tầng truy hồi và tầng model; kiểm tra captioner / text encoder có khớp không."""
 import argparse
 import importlib
 import os
@@ -17,7 +18,6 @@ class Captioner(Protocol):
     code: str
 
     def caption(self, image_path) -> str:
-        # Sinh một câu mô tả tiếng Việt từ đường dẫn ảnh
         ...
 
 
@@ -26,7 +26,6 @@ class TextEncoder(Protocol):
     dim: int
 
     def encode(self, texts: list) -> np.ndarray:
-        # Mã hoá danh sách văn bản thành mảng vector float32 chuẩn hoá L2
         ...
 
 
@@ -34,45 +33,38 @@ class Reranker(Protocol):
     name: str
 
     def score(self, query: str, texts: list) -> np.ndarray:
-        # Chấm điểm mức độ phù hợp giữa truy vấn và danh sách văn bản
         ...
 
 
 class RepoCaptioner:
 
     def __init__(self, code, ckpt, beam=3, mode="short", rep_penalty=1.2):
-        # Khởi tạo CaptionModel nội bộ từ checkpoint với cấu hình beam và độ dài
         from inference.caption import CaptionModel
         self.code, self.mode = code, mode
         self.model = CaptionModel(ckpt, beam_size=beam, rep_penalty=rep_penalty)
 
     def caption(self, image_path):
-        # Sinh caption tốt nhất cho một ảnh từ file trên đĩa
         from PIL import Image
         caps = self.model.caption(Image.open(image_path), self.mode, 1)["captions"]
         return caps[0]["text"] if caps else ""
 
     def captions(self, image_path, n):
-        # Sinh tối đa n caption khác nhau (n-best) cho một ảnh
         from PIL import Image
         return self.model.captions(Image.open(image_path), self.mode, n)
 
 
 class QwenAdapter:
     def __init__(self, code, model, lora=None, load_in_4bit=False):
-        # Bọc QwenCaptioner (có thể kèm LoRA và lượng tử 4-bit) theo giao diện Captioner
         from inference.qwen_caption import QwenCaptioner
         self.code = code
         self.model = QwenCaptioner(model, lora, load_in_4bit)
 
     def caption(self, image_path):
-        # Sinh một câu mô tả bằng mô hình Qwen cho đường dẫn ảnh
         return self.model.caption(image_path)
 
 
 def builtin_captioner(code, ckpt=None, qwen=None, lora=None, load_in_4bit=False, beam=3, mode="short", rep_penalty=1.2,
                       **_):
-    # Tạo adapter captioner nội bộ (QwenAdapter hoặc RepoCaptioner) từ tham số truyền vào
     if qwen:
         return QwenAdapter(code, qwen, lora, load_in_4bit)
     if ckpt:
@@ -82,19 +74,16 @@ def builtin_captioner(code, ckpt=None, qwen=None, lora=None, load_in_4bit=False,
 
 
 def builtin_text_encoder(name):
-    # Tạo TextEncoder mặc định của gói retrieval
     from retrieval.text_encoder import TextEncoder as STEncoder
     return STEncoder(name)
 
 
 def builtin_reranker(name):
-    # Tạo Reranker mặc định của gói retrieval
     from retrieval.reranker import Reranker as CrossReranker
     return CrossReranker(name)
 
 
 def caption_many(captioner, image_path, n):
-    # Sinh danh sách tối đa n caption, tự chọn captions() nếu hỗ trợ n-best hoặc rơi về caption()
     if n > 1 and hasattr(captioner, "captions"):
         return [t for t in captioner.captions(image_path, n) if t]
     text = captioner.caption(image_path)
@@ -103,7 +92,6 @@ def caption_many(captioner, image_path, n):
 
 @lru_cache(maxsize=None)
 def provider():
-    # Nạp module cung cấp model theo VIC_MODEL_PROVIDER (trả None để dùng builtin nếu thiếu)
     name = os.environ.get("VIC_MODEL_PROVIDER", DEFAULT_PROVIDER)
     if name == "builtin":
         return None
@@ -116,33 +104,28 @@ def provider():
 
 
 def provider_name():
-    # Trả về tên provider model đang hoạt động để ghi log
     p = provider()
     return p.__name__ if p else "builtin (adapter tạm của B)"
 
 
 def get_captioner(code, **overrides) -> Captioner:
-    # Lấy instance Captioner theo mã model từ provider hoặc adapter builtin
     p = provider()
     return p.get_captioner(code, **overrides) if p else builtin_captioner(code, **overrides)
 
 
 @lru_cache(maxsize=None)
 def get_text_encoder(name) -> TextEncoder:
-    # Lấy và cache TextEncoder theo tên để chỉ nạp model một lần
     p = provider()
     return p.get_text_encoder(name) if p else builtin_text_encoder(name)
 
 
 @lru_cache(maxsize=None)
 def get_reranker(name) -> Reranker:
-    # Lấy và cache Reranker theo tên để tái sử dụng giữa các truy vấn
     p = provider()
     return p.get_reranker(name) if p and hasattr(p, "get_reranker") else builtin_reranker(name)
 
 
 def check_text_encoder(enc, name):
-    # Chạy bộ kiểm tra hợp đồng (shape, float32, chuẩn L2, tính tất định) cho TextEncoder
     a, b = "một con chó đang chạy trên bãi biển", "Hai người đàn ông đi xe máy trên phố."
     v = enc.encode([a, b])
     v1 = enc.encode([a])
@@ -159,7 +142,6 @@ def check_text_encoder(enc, name):
 
 
 def check_captioner(cap, code, image):
-    # Chạy bộ kiểm tra hợp đồng tối thiểu cho Captioner trên một ảnh mẫu
     text = cap.caption(image)
     return [
         ("có .code khớp mã model", getattr(cap, "code", None) == code),
@@ -169,7 +151,6 @@ def check_captioner(cap, code, image):
 
 
 def main():
-    # Chạy CLI kiểm tra xem text encoder và captioner có khớp chuẩn cổng hay không
     utf8_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="chạy bộ kiểm tra khớp cổng")

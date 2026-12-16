@@ -1,0 +1,6 @@
+{
+  "model": "vit",
+  "run": "vit_s2",
+  "beam": 3,
+  "rep_penalty": 1.2
+}

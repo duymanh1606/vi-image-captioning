@@ -8,7 +8,6 @@ COLS = ["BLEU-1", "BLEU-4", "CIDEr"]
 
 
 def collect(root, split):
-    # Quét mọi file metrics_<split>_beam*.json dưới root và sắp xếp giảm dần theo CIDEr
     rows = []
     for f in sorted(Path(root).rglob(f"metrics_{split}_beam*.json")):
         m = json.load(open(f))
@@ -18,7 +17,6 @@ def collect(root, split):
 
 
 def to_markdown(rows):
-    # Định dạng danh sách kết quả thành bảng Markdown để in hoặc ghi ra file
     head = ["run", "model", "encoder", "beam", *COLS]
     lines = ["| " + " | ".join(head) + " |", "|" + "|".join([" :-- "] * 4 + [" --: "] * len(COLS)) + "|"]
     lines += ["| " + " | ".join(str(r[h]) for h in head) + " |" for r in rows]
@@ -26,7 +24,6 @@ def to_markdown(rows):
 
 
 def main():
-    # Đọc tham số CLI, tổng hợp bảng so sánh các mô hình và lưu ra file nếu có --out
     ap = argparse.ArgumentParser()
     ap.add_argument("root", nargs="?", default=CHECKPOINTS)
     ap.add_argument("--split", default="test")

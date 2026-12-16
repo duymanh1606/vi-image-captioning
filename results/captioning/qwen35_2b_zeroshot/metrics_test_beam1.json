@@ -1,0 +1,15 @@
+{
+  "model_version": "qwen35-2b-zeroshot",
+  "arch": "qwen3.5-vlm",
+  "encoder": "Qwen/Qwen3.5-2B",
+  "split": "test",
+  "beam": 1,
+  "prompt": "M\u00f4 t\u1ea3 b\u1ee9c \u1ea3nh b\u1eb1ng m\u1ed9t c\u00e2u ti\u1ebfng Vi\u1ec7t.",
+  "img_size": 448,
+  "n_images": 789,
+  "sec_per_image": 1.884,
+  "peak_vram_gb": 1.86,
+  "BLEU-1": 0.3286,
+  "BLEU-4": 0.0845,
+  "CIDEr": 0.0862
+}

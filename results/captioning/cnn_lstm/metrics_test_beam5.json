@@ -1,0 +1,12 @@
+{
+  "model_version": "cnn-lstm-v1",
+  "arch": "cnn_lstm",
+  "encoder": "resnet101",
+  "ckpt": "/content/drive/MyDrive/vietcaption/runs/cnn_lstm/best.pt",
+  "split": "test",
+  "beam": 5,
+  "rep_penalty": 1.5,
+  "BLEU-1": 0.6867,
+  "BLEU-4": 0.3566,
+  "CIDEr": 1.0418
+}

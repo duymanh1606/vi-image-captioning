@@ -21,7 +21,6 @@ SUBJECTS = ["con chó chạy trên bãi biển", "người đàn ông đi xe má
 
 
 def refs(i):
-    # Sinh 3 câu caption tham chiếu tiếng Việt mẫu cho ảnh giả thứ i
     return [f"Một {SUBJECTS[i]}.", f"Có {SUBJECTS[i]} trong ảnh.", f"Bức ảnh chụp {SUBJECTS[i]}."]
 
 
@@ -29,7 +28,6 @@ ALT = {9: "chiếc dù đen trong cơn giông", 10: "động vật bốn chân p
 
 
 def write_jsonl(path, ids, caption, captions=None):
-    # Ghi file corpus JSONL giả theo danh sách image_id (hỗ trợ cả trường captions n-best)
     with open(path, "w", encoding="utf-8") as f:
         for i in ids:
             row = {"image_id": i, "file_name": f"img_{i:03d}.jpg", "caption": caption(i)}
@@ -39,7 +37,6 @@ def write_jsonl(path, ids, caption, captions=None):
 
 
 def build(root):
-    # Dựng kho dữ liệu và Qdrant DB giả dùng encoder hash với đủ 5 trạng thái cổng
     root = Path(root)
     data = root / "data"
     (data / "images").mkdir(parents=True)
@@ -76,7 +73,6 @@ def build(root):
 
 
 def serve(port, web_dir):
-    # Khởi chạy server FastAPI dùng dữ liệu giả để phục vụ test E2E rồi dọn thư mục tạm
     import uvicorn
 
     from api.config import Settings
