@@ -13,7 +13,7 @@ Sinh mô tả ảnh tiếng Việt trên UIT-ViIC + KTVIC, và tìm ảnh bằng
 ## Cấu trúc
 
 ```
-notebooks/    01 EDA · 02 chuẩn bị dữ liệu · 03 train trên Colab · 04 fine-tune LoRA Qwen3.5
+notebooks/    01 EDA · 02 chuẩn bị dữ liệu · 03 train trên Colab · 04 fine-tune LoRA Qwen3.5 · 05c cập nhật cổng cnn_lstm (Kaggle)
 model/        tokenizer (vocab chung), encoder ảnh, CNN-LSTM, ViT-Transformer, factory
 training/     dữ liệu + train.py (train / resume / eval cho 3 mô hình tự train)
 evaluation/   BLEU-1/4, CIDEr theo âm tiết; compare.py gom kết quả thành bảng
