@@ -11,7 +11,6 @@ DATA_DIR = str(DATASETS / "merged_clean")
 MODELS = STORAGE / "models"
 CHECKPOINTS = str(MODELS / "checkpoints")
 EXPORTS = str(MODELS / "exports")
-SOURCES = str(MODELS / "sources")
 
 VECTOR = STORAGE / "vector_db"
 DB = str(VECTOR / "qdrant")

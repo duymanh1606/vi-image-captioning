@@ -63,7 +63,6 @@ Qwen3.5 + LoRA: `notebooks/04_finetune_colab.ipynb`, tải adapter về `storage
 Chọn beam / rep_penalty trên val (notebook 03, phần 4 → `best_decode_<mô hình>.json`), rồi chấm test **đúng 1 lần**:
 
 ```bash
-python -m model.convert_cnn_lstm   # 1 lần: checkpoint CNN-LSTM gốc -> định dạng chung
 python -m training.train --data_dir storage/datasets/merged_clean --init storage/models/checkpoints/vit_s2/best.pt \
     --out_dir storage/models/checkpoints/vit_s2/test --eval_only --split test --beam 3 --rep_penalty 1.2
 python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit \
@@ -96,7 +95,7 @@ python -m retrieval.evaluate --models human vit_trf                             
 
 - **n-best** (`--n_captions 5`): mỗi ảnh 5 caption, điểm ảnh = cosine với caption khớp nhất (MaxSim).
 - **Rerank** bằng cross-encoder (mặc định tắt, `VIC_RERANKER=<tên>`): đo trên test thì làm giảm recall
-  (vit_trf R@10 47,0 → 41,5), giữ lại để thử reranker khác.
+  (vit_trf R@10 47,0 → 40,8), giữ lại để thử reranker khác.
 - Chạy offline không tải model: `--text_encoder hash`.
 - Qdrant local chỉ cho một process mở DB: dừng API trước khi index, hoặc dùng Qdrant server.
 
