@@ -1,0 +1,5 @@
+{"epoch": 1, "BLEU-1": 0.6488, "BLEU-4": 0.3447, "CIDEr": 1.0015, "train_loss": 2.0053}
+{"epoch": 2, "BLEU-1": 0.6523, "BLEU-4": 0.3448, "CIDEr": 1.0274, "train_loss": 1.9073}
+{"epoch": 3, "BLEU-1": 0.6649, "BLEU-4": 0.3582, "CIDEr": 1.0607, "train_loss": 1.8464}
+{"epoch": 4, "BLEU-1": 0.667, "BLEU-4": 0.3597, "CIDEr": 1.0814, "train_loss": 1.8053}
+{"epoch": 5, "BLEU-1": 0.6691, "BLEU-4": 0.3639, "CIDEr": 1.1006, "train_loss": 1.7816}

@@ -94,6 +94,7 @@ python -m training.train --data_dir storage/datasets/merged_clean --init storage
 python -m inference.qwen_caption --model Qwen/Qwen3.5-2B --lora storage/models/exports/qwen35_2b_lora --load_in_4bit \
     --split test --out_dir storage/models/checkpoints/qwen35_2b/test --version qwen35-2b-lora
 python -m evaluation.compare --out storage/models/checkpoints/compare_test.md
+python -m evaluation.bootstrap    # khoảng tin cậy 95% của CIDEr test và chênh lệch giữa các mô hình
 ```
 
 Điểm trong repo chấm theo âm tiết, bỏ dấu câu, dùng để so sánh nội bộ.

@@ -2,7 +2,7 @@ data_dir: storage/datasets/merged_clean
 out_dir: storage/models/checkpoints/vit_s2
 init: storage/models/checkpoints/vit_s1/best.pt
 unfreeze_last: 4
-epochs: 5
+epochs: 6
 lr: 1.0e-4
 enc_lr: 1.0e-5
 warmup: 200
